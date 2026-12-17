@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Ensure Leaflet map tiles & controls blend nicely in dark command views */
+.leaflet-container {
+  background: #0f172a;
+  font-family: inherit;
+}
+
+.gh-marker-wrapper {
+  background: transparent;
+  border: none;
+}
+
+@keyframes gh-radar {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+
+.gh-radar-ring {
+  animation: gh-radar 1.4s ease-out infinite;
+}
