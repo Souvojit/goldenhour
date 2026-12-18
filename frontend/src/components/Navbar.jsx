@@ -66,7 +66,7 @@ export default function Navbar() {
     setConfirmReset(false);
     setResetting(true);
     try {
-      await api.resetDemo();
+      await api.resetDemo({ preserveLocation: true });
     } catch {
       // Ignore transient error; offline state handled by pages
     } finally {

@@ -34,6 +34,18 @@ const hospitalSchema = new mongoose.Schema(
       enum: [1, 2, 3],
       default: 1,
     },
+    hasCT: {
+      type: Boolean,
+      default: true,
+    },
+    hasNeuro: {
+      type: Boolean,
+      default: false,
+    },
+    pmRahatEmpaneled: {
+      type: Boolean,
+      default: true,
+    },
     bloodBankStock: {
       O_NEG: { type: Number, default: 0, min: 0 },
       O_POS: { type: Number, default: 0, min: 0 },

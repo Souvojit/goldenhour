@@ -3,6 +3,33 @@ const EARTH_RADIUS_METERS = 6371000;
 const toRadians = (deg) => (deg * Math.PI) / 180;
 
 /**
+ * Checks whether [lng, lat] is within valid WGS84 geographic bounds.
+ */
+export function isValidLngLat(lng, lat) {
+  return (
+    typeof lng === 'number' &&
+    typeof lat === 'number' &&
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    lat >= -90 &&
+    lat <= 90
+  );
+}
+
+function parseStrictNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : NaN;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  return NaN;
+}
+
+/**
  * Computes Haversine distance in meters between two GeoJSON [lng, lat] points.
  */
 export function haversineDistanceMeters(coordA, coordB) {
@@ -52,23 +79,24 @@ export function findNearestByHaversine(items, targetCoords) {
 }
 
 /**
- * Validates and normalizes input coordinates into [lng, lat].
+ * Validates and normalizes input coordinates into bounded [lng, lat].
  */
 export function normalizeCoordinates(input) {
   if (Array.isArray(input) && input.length === 2) {
-    const lng = Number(input[0]);
-    const lat = Number(input[1]);
-    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+    const lng = parseStrictNumber(input[0]);
+    const lat = parseStrictNumber(input[1]);
+    if (isValidLngLat(lng, lat)) {
       return [lng, lat];
     }
+    return null;
   }
   if (input && typeof input === 'object') {
     if (Array.isArray(input.coordinates)) {
       return normalizeCoordinates(input.coordinates);
     }
-    const lng = Number(input.lng ?? input.longitude);
-    const lat = Number(input.lat ?? input.latitude);
-    if (Number.isFinite(lng) && Number.isFinite(lat)) {
+    const lng = parseStrictNumber(input.lng ?? input.longitude);
+    const lat = parseStrictNumber(input.lat ?? input.latitude);
+    if (isValidLngLat(lng, lat)) {
       return [lng, lat];
     }
   }

@@ -5,7 +5,9 @@ import {
   getSystemState,
   resetDemoState,
   seedAll,
+  syncNearbyHospitals,
   updateHospitalBedsAndStock,
+  updateIncidentPreAuth,
   updateIncidentStatus,
   updateIncidentTriage,
 } from '../services/dataStore.js';
@@ -33,13 +35,14 @@ export function createApiRouter(io) {
     }
   });
 
-  // POST /api/demo/reset — clears active incidents & resets fleet/beds to initial seed values
-  router.post('/demo/reset', async (_req, res, next) => {
+  // POST /api/demo/reset — clears active incidents & resets fleet/beds
+  router.post('/demo/reset', async (req, res, next) => {
     try {
-      const state = await resetDemoState();
+      const preserveLocation = Boolean(req.body?.preserveLocation);
+      const state = await resetDemoState({ preserveLocation });
       io.emit('demo_reset', state);
       res.json({
-        message: 'Demo state reset to initial Howrah / Kolkata seed.',
+        message: 'Demo state reset.',
         ...state,
       });
     } catch (err) {
@@ -68,6 +71,7 @@ export function createApiRouter(io) {
         triageNotes = [],
         reportedBy = 'SELF',
         bystanderNote = '',
+        telemetry = {},
         coordinates,
         location,
         lng,
@@ -94,10 +98,14 @@ export function createApiRouter(io) {
         triageNotes,
         reportedBy,
         bystanderNote,
+        telemetry,
       });
 
       if (result.error) {
-        return res.status(result.statusCode || 400).json({ error: result.error });
+        return res.status(result.statusCode || 400).json({
+          error: result.error,
+          ...(result.allHospitalsFull ? { allHospitalsFull: true } : {}),
+        });
       }
 
       io.emit('new_emergency', result);
@@ -107,12 +115,41 @@ export function createApiRouter(io) {
     }
   });
 
+  // POST /api/hospitals/sync-nearby — loads real nearby hospitals via OpenStreetMap Overpass
+  router.post('/hospitals/sync-nearby', async (req, res, next) => {
+    try {
+      const { coordinates, location, lng, lat, radiusMeters, limit } = req.body || {};
+      const normalizedCoords =
+        normalizeCoordinates(coordinates) ||
+        normalizeCoordinates(location) ||
+        normalizeCoordinates({ lng, lat });
+
+      if (!normalizedCoords) {
+        return res.status(400).json({
+          error: 'Valid [lng, lat] coordinates are required to load nearby hospitals.',
+        });
+      }
+
+      const safeRadius = Math.min(25000, Math.max(1000, Number(radiusMeters) || 8000));
+      const safeLimit = Math.min(15, Math.max(1, Number(limit) || 8));
+      const result = await syncNearbyHospitals(normalizedCoords, {
+        radiusMeters: safeRadius,
+        limit: safeLimit,
+      });
+
+      io.emit('hospitals_synced', result);
+      return res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // PATCH /api/hospitals/:id/beds — real-time ICU bed & blood bank capacity updates
   router.patch('/hospitals/:id/beds', async (req, res, next) => {
     try {
       const result = await updateHospitalBedsAndStock(req.params.id, req.body || {});
-      if (!result) {
-        return res.status(404).json({ error: 'Hospital not found' });
+      if (result?.error) {
+        return res.status(result.statusCode || 400).json({ error: result.error });
       }
 
       io.emit('hospital_updated', result.hospital);
@@ -123,6 +160,8 @@ export function createApiRouter(io) {
       return res.json({
         ...result.hospital,
         reassignments: result.reassignments,
+        warnings: result.warnings,
+        allHospitalsFull: result.allHospitalsFull,
       });
     } catch (err) {
       next(err);
@@ -133,12 +172,27 @@ export function createApiRouter(io) {
   router.patch('/incidents/:id/triage', async (req, res, next) => {
     try {
       const { triageNotes, severity } = req.body || {};
-      const updated = await updateIncidentTriage(req.params.id, { triageNotes, severity });
-      if (!updated) {
-        return res.status(404).json({ error: 'Incident not found' });
+      const result = await updateIncidentTriage(req.params.id, { triageNotes, severity });
+      if (result?.error) {
+        return res.status(result.statusCode || 400).json({ error: result.error });
       }
-      io.emit('triage_updated', updated);
-      return res.json(updated);
+      io.emit('triage_updated', result.incident);
+      return res.json(result.incident);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // PATCH /api/incidents/:id/preauth — PM-RAHAT cashless pre-authorization verification
+  router.patch('/incidents/:id/preauth', async (req, res, next) => {
+    try {
+      const verified = req.body?.verified ?? true;
+      const result = await updateIncidentPreAuth(req.params.id, verified);
+      if (result?.error) {
+        return res.status(result.statusCode || 400).json({ error: result.error });
+      }
+      io.emit('triage_updated', result.incident);
+      return res.json(result.incident);
     } catch (err) {
       next(err);
     }
@@ -150,7 +204,10 @@ export function createApiRouter(io) {
       const { status } = req.body || {};
       const result = await updateIncidentStatus(req.params.id, status);
       if (result.error) {
-        return res.status(result.statusCode || 400).json({ error: result.error });
+        return res.status(result.statusCode || 400).json({
+          error: result.error,
+          ...(result.allHospitalsFull ? { allHospitalsFull: true } : {}),
+        });
       }
       io.emit('incident_status_updated', result);
       return res.json(result);

@@ -1,5 +1,28 @@
 import mongoose from 'mongoose';
 
+const telemetrySchema = new mongoose.Schema(
+  {
+    deltaV: { type: Number, default: 54 },
+    asi: { type: Number, default: 2.25 },
+    asiGrade: { type: String, default: 'Class C - Severe' },
+    pdof: {
+      type: String,
+      enum: ['FRONT', 'NEARSIDE_LATERAL', 'REAR', 'ROLLOVER'],
+      default: 'FRONT',
+    },
+    rolloverDetected: { type: Boolean, default: false },
+    restraintUsed: { type: Boolean, default: true },
+    propulsionType: {
+      type: String,
+      enum: ['ICE', 'EV', 'CNG', 'TWO_WHEELER'],
+      default: 'ICE',
+    },
+    evThermalAlert: { type: Boolean, default: false },
+    pMais3Plus: { type: Number, min: 0, max: 100, default: 61 },
+  },
+  { _id: false }
+);
+
 const incidentSchema = new mongoose.Schema({
   victimName: {
     type: String,
@@ -51,6 +74,22 @@ const incidentSchema = new mongoose.Schema({
     type: String,
     default: '',
     trim: true,
+  },
+  telemetry: {
+    type: telemetrySchema,
+    default: () => ({}),
+  },
+  routingReason: {
+    type: String,
+    default: '',
+  },
+  capacityWarning: {
+    type: Boolean,
+    default: false,
+  },
+  pmRahatPreAuthVerified: {
+    type: Boolean,
+    default: false,
   },
   assignedAmbulance: {
     type: mongoose.Schema.Types.ObjectId,
