@@ -11,10 +11,13 @@ import {
   Play,
   Radio,
   Route,
-  Stethoscope,
   UserCheck,
 } from 'lucide-react';
+import Iso17840RescueSheet from '../components/Iso17840RescueSheet';
 import LiveMap from '../components/LiveMap';
+import TriagePanel, { ACS_RED_CRITERIA } from '../components/TriagePanel';
+import VehicleTelemetryStrip from '../components/VehicleTelemetryStrip';
+import { useGoldenHourSocket } from '../hooks/useGoldenHourSocket';
 import { api } from '../lib/api';
 import {
   distanceMeters,
@@ -28,26 +31,14 @@ import {
 import { socket } from '../lib/socket';
 import { playDispatchAlert } from '../lib/sound';
 
-const TRIAGE_TAGS = [
-  'Head Trauma',
-  'Heavy Bleeding',
-  'Fracture',
-  'Unconscious',
-  'O-Neg Blood Needed',
-];
-
-const SEVERITIES = ['LOW', 'MODERATE', 'CRITICAL'];
-
 export default function AmbulancePage() {
-  const [ambulances, setAmbulances] = useState([]);
-  const [incidents, setIncidents] = useState([]);
   const [selectedAmbId, setSelectedAmbId] = useState('');
   const [autoLock, setAutoLock] = useState(true);
   const [flashAlert, setFlashAlert] = useState(false);
 
   const [simulating, setSimulating] = useState(false);
-  const [simPhase, setSimPhase] = useState(null); // 'TO_SCENE' | 'TO_HOSPITAL'
-  const [liveCoords, setLiveCoords] = useState(null); // [lng, lat]
+  const [simPhase, setSimPhase] = useState(null);
+  const [liveCoords, setLiveCoords] = useState(null);
   const [etaSeconds, setEtaSeconds] = useState(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -60,6 +51,7 @@ export default function AmbulancePage() {
   const simTimerRef = useRef(null);
   const liveCoordsRef = useRef(null);
   const simStateRef = useRef({ simulating: false, simPhase: null });
+  const activeIncidentRef = useRef(null);
   liveCoordsRef.current = liveCoords;
   simStateRef.current = { simulating, simPhase };
 
@@ -71,47 +63,8 @@ export default function AmbulancePage() {
     setSimulating(false);
   }, []);
 
-  const loadState = useCallback(async () => {
-    try {
-      const state = await api.getState();
-      setAmbulances(state.ambulances || []);
-      setIncidents(state.incidents || []);
+  useEffect(() => () => stopSimulation(), [stopSimulation]);
 
-      setSelectedAmbId((prev) => {
-        if (prev && state.ambulances.some((a) => a._id === prev)) return prev;
-        const activeAmb = state.ambulances.find((a) => a.status === 'EN_ROUTE');
-        return activeAmb?._id || state.ambulances[0]?._id || '';
-      });
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadState();
-    return () => stopSimulation();
-  }, [loadState, stopSimulation]);
-
-  const selectedAmbulance = useMemo(
-    () => ambulances.find((a) => a._id === selectedAmbId) || null,
-    [ambulances, selectedAmbId]
-  );
-
-  const activeIncident = useMemo(() => {
-    if (!selectedAmbId) return null;
-    return (
-      incidents.find(
-        (i) =>
-          (i.assignedAmbulance?._id || i.assignedAmbulance) === selectedAmbId &&
-          i.status !== 'DELIVERED'
-      ) || null
-    );
-  }, [incidents, selectedAmbId]);
-
-  const activeIncidentRef = useRef(null);
-  activeIncidentRef.current = activeIncident;
-
-  // Starts smooth 1s GPS streaming along an actual OSRM road-snapped polyline
   const startRoadRouteSimulation = useCallback(
     async (fromCoords, toCoords, phase, incidentOverride = null) => {
       const targetIncident = incidentOverride || activeIncidentRef.current;
@@ -121,10 +74,7 @@ export default function AmbulancePage() {
       setSimulating(true);
       setSimPhase(phase);
 
-      const fromLatLng = toLatLng(fromCoords);
-      const toLatLngPos = toLatLng(toCoords);
-      const route = await fetchRoadRoute(fromLatLng, toLatLngPos);
-
+      const route = await fetchRoadRoute(toLatLng(fromCoords), toLatLng(toCoords));
       setUsingFallbackRoute(Boolean(route.isFallback));
       if (phase === 'TO_SCENE') {
         setRoadRouteToScene(route.coordinates);
@@ -154,7 +104,10 @@ export default function AmbulancePage() {
             : Math.max(
                 1,
                 Math.round(
-                  Math.max(baseRouteDuration * remainingFraction, estimateEtaSeconds(remainingDist) * 0.6)
+                  Math.max(
+                    baseRouteDuration * remainingFraction,
+                    estimateEtaSeconds(remainingDist) * 0.6
+                  )
                 )
               );
 
@@ -183,108 +136,88 @@ export default function AmbulancePage() {
     [selectedAmbId, stopSimulation]
   );
 
-  // Socket subscriptions
-  useEffect(() => {
-    const onNewEmergency = (payload) => {
-      const newIncident = payload?.incident;
-      if (!newIncident) return;
-
+  const { ambulances, setAmbulances, incidents, setIncidents, syncError } = useGoldenHourSocket({
+    onStateSynced: (state) => {
+      setSelectedAmbId((prev) => {
+        if (prev && (state.ambulances || []).some((a) => a._id === prev)) return prev;
+        const activeAmb = (state.ambulances || []).find((a) => a.status === 'EN_ROUTE');
+        return activeAmb?._id || state.ambulances?.[0]?._id || '';
+      });
+    },
+    onNewEmergency: (payload) => {
+      if (!payload?.incident) return;
       playDispatchAlert();
       setFlashAlert(true);
       setReassignmentBanner(null);
       setTimeout(() => setFlashAlert(false), 6000);
 
-      setIncidents((prev) => [newIncident, ...prev.filter((i) => i._id !== newIncident._id)]);
-      if (payload.ambulance) {
-        setAmbulances((prev) =>
-          prev.map((a) => (a._id === payload.ambulance._id ? payload.ambulance : a))
-        );
-        if (autoLock) {
-          setSelectedAmbId(payload.ambulance._id);
-          setLiveCoords(payload.ambulance.location.coordinates);
-        }
+      if (payload.ambulance && autoLock) {
+        setSelectedAmbId(payload.ambulance._id);
+        setLiveCoords(payload.ambulance.location.coordinates);
       }
       setEtaSeconds(payload.etaToSceneSeconds ?? null);
-    };
-
-    const onTriageUpdated = (updated) => {
-      setIncidents((prev) => prev.map((i) => (i._id === updated._id ? updated : i)));
-    };
-
-    const onStatusUpdated = ({ incident: updated, ambulance: updatedAmb }) => {
-      if (updated) {
-        setIncidents((prev) => {
-          if (updated.status === 'DELIVERED') {
-            return prev.filter((i) => i._id !== updated._id);
-          }
-          return prev.map((i) => (i._id === updated._id ? updated : i));
-        });
+    },
+    onHospitalReassigned: (payload) => {
+      if (!activeIncidentRef.current || payload.incidentId !== activeIncidentRef.current._id) {
+        return;
       }
-      if (updatedAmb) {
-        setAmbulances((prev) => prev.map((a) => (a._id === updatedAmb._id ? updatedAmb : a)));
+      playDispatchAlert();
+      setReassignmentBanner({
+        oldHospitalName: payload.oldHospitalName,
+        newHospitalName: payload.newHospital?.name,
+        reason: payload.reason || 'ICU capacity reached',
+      });
+
+      if (
+        simStateRef.current.simulating &&
+        simStateRef.current.simPhase === 'TO_HOSPITAL' &&
+        payload.newHospital?.location?.coordinates
+      ) {
+        const fromCoords = liveCoordsRef.current || payload.incident.location.coordinates;
+        startRoadRouteSimulation(
+          fromCoords,
+          payload.newHospital.location.coordinates,
+          'TO_HOSPITAL',
+          payload.incident
+        );
       }
-    };
-
-    const onHospitalReassigned = (payload) => {
-      if (!payload?.incident) return;
-      setIncidents((prev) =>
-        prev.map((i) => (i._id === payload.incidentId ? payload.incident : i))
-      );
-
-      if (activeIncidentRef.current && payload.incidentId === activeIncidentRef.current._id) {
-        playDispatchAlert();
-        setReassignmentBanner({
-          oldHospitalName: payload.oldHospitalName,
-          newHospitalName: payload.newHospital?.name,
-          reason: payload.reason || 'ICU capacity reached',
-        });
-
-        // If actively driving to hospital, immediately re-route simulation onto new road path
-        if (
-          simStateRef.current.simulating &&
-          simStateRef.current.simPhase === 'TO_HOSPITAL' &&
-          payload.newHospital?.location?.coordinates
-        ) {
-          const fromCoords = liveCoordsRef.current || payload.incident.location.coordinates;
-          startRoadRouteSimulation(
-            fromCoords,
-            payload.newHospital.location.coordinates,
-            'TO_HOSPITAL',
-            payload.incident
-          );
-        }
+    },
+    onHospitalsSynced: (state) => {
+      if (!simStateRef.current.simulating && state?.ambulances?.length > 0) {
+        setSelectedAmbId((prev) =>
+          state.ambulances.some((a) => a._id === prev) ? prev : state.ambulances[0]._id
+        );
       }
-    };
-
-    const onReset = (state) => {
+    },
+    onReset: (state) => {
       stopSimulation();
       setSimPhase(null);
       setEtaSeconds(null);
       setReassignmentBanner(null);
       setRoadRouteToScene([]);
       setRoadRouteToHospital([]);
-      setAmbulances(state.ambulances || []);
-      setIncidents(state.incidents || []);
-      setSelectedAmbId(state.ambulances?.[0]?._id || '');
-      setLiveCoords(state.ambulances?.[0]?.location?.coordinates || null);
-    };
+      setSelectedAmbId(state?.ambulances?.[0]?._id || '');
+      setLiveCoords(state?.ambulances?.[0]?.location?.coordinates || null);
+    },
+  });
 
-    socket.on('new_emergency', onNewEmergency);
-    socket.on('triage_updated', onTriageUpdated);
-    socket.on('incident_status_updated', onStatusUpdated);
-    socket.on('hospital_reassigned', onHospitalReassigned);
-    socket.on('state_seeded', onReset);
-    socket.on('demo_reset', onReset);
+  const selectedAmbulance = useMemo(
+    () => ambulances.find((a) => a._id === selectedAmbId) || null,
+    [ambulances, selectedAmbId]
+  );
 
-    return () => {
-      socket.off('new_emergency', onNewEmergency);
-      socket.off('triage_updated', onTriageUpdated);
-      socket.off('incident_status_updated', onStatusUpdated);
-      socket.off('hospital_reassigned', onHospitalReassigned);
-      socket.off('state_seeded', onReset);
-      socket.off('demo_reset', onReset);
-    };
-  }, [autoLock, startRoadRouteSimulation, stopSimulation]);
+  const activeIncident = useMemo(() => {
+    if (!selectedAmbId) return null;
+    return (
+      incidents.find(
+        (i) =>
+          (i.assignedAmbulance?._id || i.assignedAmbulance) === selectedAmbId &&
+          i.status !== 'DELIVERED'
+      ) || null
+    );
+  }, [incidents, selectedAmbId]);
+
+  activeIncidentRef.current = activeIncident;
 
   useEffect(() => {
     if (selectedAmbulance && !simulating) {
@@ -292,7 +225,6 @@ export default function AmbulancePage() {
     }
   }, [selectedAmbulance, simulating]);
 
-  // Pre-fetch snapped road route preview whenever incident or hospital changes
   const ambOriginKey = selectedAmbulance?.location?.coordinates?.join(',') || '';
   const crashKey = activeIncident?.location?.coordinates?.join(',') || '';
   const hospKey = activeIncident?.targetHospital?.location?.coordinates?.join(',') || '';
@@ -359,10 +291,34 @@ export default function AmbulancePage() {
       ? current.filter((t) => t !== tag)
       : [...current, tag];
 
+    const hasRed = ACS_RED_CRITERIA.some((c) => nextNotes.includes(c));
+    const nextSeverity = hasRed || tag === 'Head Trauma' ? 'CRITICAL' : activeIncident.severity;
+
     try {
       const updated = await api.updateIncidentTriage(activeIncident._id, {
         triageNotes: nextNotes,
-        severity: activeIncident.severity,
+        severity: nextSeverity,
+      });
+      setIncidents((prev) => prev.map((i) => (i._id === updated._id ? updated : i)));
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  const handleToggleRedCriterion = async (criterion) => {
+    if (!activeIncident) return;
+    const current = activeIncident.triageNotes || [];
+    const nextNotes = current.includes(criterion)
+      ? current.filter((t) => t !== criterion)
+      : [...current, criterion];
+
+    const anyRedActive = ACS_RED_CRITERIA.some((c) => nextNotes.includes(c));
+    const nextSeverity = anyRedActive ? 'CRITICAL' : activeIncident.severity;
+
+    try {
+      const updated = await api.updateIncidentTriage(activeIncident._id, {
+        triageNotes: nextNotes,
+        severity: nextSeverity,
       });
       setIncidents((prev) => prev.map((i) => (i._id === updated._id ? updated : i)));
     } catch (err) {
@@ -478,9 +434,10 @@ export default function AmbulancePage() {
     return segs;
   }, [activeIncident?.status, roadRouteToHospital, roadRouteToScene]);
 
+  const combinedError = errorMsg || syncError;
+
   return (
     <div className="mx-auto max-w-md px-3 py-4 pb-12">
-      {/* Unit Selection & Auto-Lock Header */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -532,13 +489,12 @@ export default function AmbulancePage() {
         </label>
       </div>
 
-      {errorMsg && (
+      {combinedError && (
         <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-300">
-          {errorMsg}
+          {combinedError}
         </div>
       )}
 
-      {/* Standby State vs Dispatched Incident */}
       {!activeIncident ? (
         <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400">
@@ -566,7 +522,6 @@ export default function AmbulancePage() {
             </div>
           )}
 
-          {/* Incoming Emergency Alert Card */}
           <div
             className={`rounded-2xl border p-4 transition ${
               flashAlert
@@ -625,7 +580,16 @@ export default function AmbulancePage() {
               </span>
             </div>
 
-            {/* Accept & Start Route Button */}
+            {activeIncident.routingReason && (
+              <div className="mt-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-200">
+                {activeIncident.routingReason}
+              </div>
+            )}
+
+            <div className="mt-2.5">
+              <VehicleTelemetryStrip telemetry={activeIncident.telemetry} />
+            </div>
+
             <button
               onClick={handleAcceptAndStart}
               className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black text-white shadow-lg transition active:scale-95 ${
@@ -655,68 +619,16 @@ export default function AmbulancePage() {
             </div>
           </div>
 
-          {/* Quick-Tap Triage Buttons & Severity */}
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-200">
-                <Stethoscope className="h-4 w-4 text-sky-400" />
-                Quick-Tap Field Triage
-              </div>
-              <span className="text-[11px] text-slate-400">Pushes live to Hospital</span>
-            </div>
+          <Iso17840RescueSheet telemetry={activeIncident.telemetry} />
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              {TRIAGE_TAGS.map((tag) => {
-                const active = (activeIncident.triageNotes || []).includes(tag);
-                return (
-                  <button
-                    key={tag}
-                    onClick={() => handleToggleTriageTag(tag)}
-                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition active:scale-95 ${
-                      active
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200 shadow-sm'
-                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500 hover:text-white'
-                    }`}
-                  >
-                    {active ? `✓ ${tag}` : `+ ${tag}`}
-                  </button>
-                );
-              })}
-            </div>
+          <TriagePanel
+            triageNotes={activeIncident.triageNotes || []}
+            severity={activeIncident.severity}
+            onToggleTag={handleToggleTriageTag}
+            onToggleRedCriterion={handleToggleRedCriterion}
+            onChangeSeverity={handleSeverityChange}
+          />
 
-            <div className="mt-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Trauma Severity
-              </div>
-              <div className="mt-1.5 grid grid-cols-3 gap-2">
-                {SEVERITIES.map((sev) => {
-                  const selected = activeIncident.severity === sev;
-                  const activeStyle =
-                    sev === 'CRITICAL'
-                      ? 'border-rose-500 bg-rose-600 text-white'
-                      : sev === 'MODERATE'
-                      ? 'border-amber-500 bg-amber-600 text-white'
-                      : 'border-emerald-500 bg-emerald-600 text-white';
-
-                  return (
-                    <button
-                      key={sev}
-                      onClick={() => handleSeverityChange(sev)}
-                      className={`rounded-xl border py-2 text-xs font-extrabold transition ${
-                        selected
-                          ? activeStyle
-                          : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {sev}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Patient Picked Up -> Delivered Controls */}
           <div className="grid grid-cols-2 gap-2.5">
             <button
               onClick={handlePickedUp}
@@ -741,7 +653,6 @@ export default function AmbulancePage() {
             </button>
           </div>
 
-          {/* Road-Snapped Mini Route Map */}
           {activeIncident.location?.coordinates && (
             <div className="overflow-hidden rounded-2xl border border-slate-800">
               <div className="h-52 w-full">

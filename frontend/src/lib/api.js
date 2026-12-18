@@ -19,12 +19,18 @@ async function request(path, options = {}) {
 export const api = {
   getState: () => request('/api/state'),
   seedDemo: () => request('/api/seed'),
-  resetDemo: () =>
+  resetDemo: (payload = {}) =>
     request('/api/demo/reset', {
       method: 'POST',
+      body: JSON.stringify(payload),
     }),
   triggerSos: (payload) =>
     request('/api/sos/trigger', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  syncNearbyHospitals: (payload) =>
+    request('/api/hospitals/sync-nearby', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -37,6 +43,11 @@ export const api = {
     request(`/api/incidents/${id}/triage`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    }),
+  updateIncidentPreAuth: (id, verified = true) =>
+    request(`/api/incidents/${id}/preauth`, {
+      method: 'PATCH',
+      body: JSON.stringify({ verified }),
     }),
   updateIncidentStatus: (id, status) =>
     request(`/api/incidents/${id}/status`, {

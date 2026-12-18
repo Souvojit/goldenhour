@@ -1,0 +1,206 @@
+import { useState } from 'react';
+import { Check, Copy, FileJson, X } from 'lucide-react';
+
+export function buildFhirR4Bundle(incident) {
+  if (!incident) return null;
+
+  const t = incident.telemetry || {};
+  const patientId = `patient-${incident._id}`;
+  const encounterId = `encounter-${incident._id}`;
+  const timestamp = incident.createdAt || new Date().toISOString();
+
+  return {
+    resourceType: 'Bundle',
+    id: `goldenhour-fhir-${incident._id}`,
+    meta: {
+      lastUpdated: new Date().toISOString(),
+      profile: ['https://nrces.in/ndhm/fhir/r4/StructureDefinition/DocumentBundle|ndhm.in#6.5.0'],
+    },
+    type: 'document',
+    timestamp,
+    entry: [
+      {
+        fullUrl: `urn:uuid:${patientId}`,
+        resource: {
+          resourceType: 'Patient',
+          id: patientId,
+          meta: {
+            profile: ['https://nrces.in/ndhm/fhir/r4/StructureDefinition/Patient'],
+          },
+          name: [{ text: incident.victimName }],
+          telecom: [{ system: 'phone', value: incident.emergencyContact, use: 'mobile' }],
+          extension: [
+            {
+              url: 'https://nrces.in/ndhm/fhir/r4/StructureDefinition/bloodGroup',
+              valueString: incident.bloodGroup,
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: `urn:uuid:${encounterId}`,
+        resource: {
+          resourceType: 'Encounter',
+          id: encounterId,
+          status: incident.status === 'DELIVERED' ? 'finished' : 'in-progress',
+          class: {
+            system: 'http://terminology.hl7.org/CodeSystem/v3-ActCode',
+            code: 'EMER',
+            display: 'emergency',
+          },
+          priority: {
+            coding: [
+              {
+                system: 'http://snomed.info/sct',
+                code: incident.severity === 'CRITICAL' ? '24484000' : '6736007',
+                display: incident.severity,
+              },
+            ],
+          },
+          subject: { reference: `urn:uuid:${patientId}` },
+          serviceProvider: {
+            display: incident.targetHospital?.name || 'Trauma Center',
+          },
+          reasonCode: [
+            {
+              text: incident.routingReason || 'Emergency Trauma Dispatch',
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: `urn:uuid:obs-biomechanics-${incident._id}`,
+        resource: {
+          resourceType: 'Observation',
+          status: 'final',
+          category: [
+            {
+              coding: [
+                {
+                  system: 'http://terminology.hl7.org/CodeSystem/observation-category',
+                  code: 'survey',
+                  display: 'Crashworthiness Biomechanics Telemetry',
+                },
+              ],
+            },
+          ],
+          code: {
+            coding: [
+              {
+                system: 'http://loinc.org',
+                code: '75469-4',
+                display: 'Motor vehicle crash telemetry panel',
+              },
+            ],
+          },
+          subject: { reference: `urn:uuid:${patientId}` },
+          effectiveDateTime: timestamp,
+          component: [
+            {
+              code: { coding: [{ system: 'http://loinc.org', code: '92142-9', display: 'Delta-V' }] },
+              valueQuantity: { value: t.deltaV ?? 54, unit: 'km/h' },
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '418021006', display: 'EN 1317 ASI' }] },
+              valueString: `${t.asi ?? 2.25} (${t.asiGrade || 'Class C - Severe'})`,
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '419620001', display: 'Principal Direction of Force' }] },
+              valueString: t.pdof || 'FRONT',
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '42525009', display: 'Propulsion & EV Status' }] },
+              valueString: `${t.propulsionType || 'ICE'}${t.evThermalAlert ? ' (EV Thermal Alert)' : ''}`,
+            },
+            {
+              code: { coding: [{ system: 'http://loinc.org', code: '72136-5', display: 'URGENCY P(MAIS 3+)' }] },
+              valueQuantity: { value: t.pMais3Plus ?? 61, unit: '%' },
+            },
+          ],
+        },
+      },
+      {
+        fullUrl: `urn:uuid:obs-triage-${incident._id}`,
+        resource: {
+          resourceType: 'Observation',
+          status: 'final',
+          code: {
+            coding: [
+              {
+                system: 'http://loinc.org',
+                code: '56839-4',
+                display: 'Emergency medical services field triage assessment',
+              },
+            ],
+          },
+          subject: { reference: `urn:uuid:${patientId}` },
+          effectiveDateTime: timestamp,
+          valueString:
+            incident.triageNotes?.length > 0
+              ? incident.triageNotes.join('; ')
+              : 'Initial crash dispatch — awaiting paramedic vital signs',
+        },
+      },
+    ],
+  };
+}
+
+export default function FhirBundleModal({ incident, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  if (!incident) return null;
+
+  const bundleJson = JSON.stringify(buildFhirR4Bundle(incident), null, 2);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(bundleJson);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked in non-HTTPS context
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <FileJson className="h-5 w-5 text-sky-400" />
+            <div>
+              <div className="text-sm font-extrabold text-white">
+                ABDM HL7 FHIR R4 Handover Bundle
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Profile: ndhm.in#6.5.0 • Patient + Encounter + LOINC/SNOMED Observations
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25"
+            >
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied ✓' : 'Copy JSON'}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white"
+              aria-label="Close FHIR modal"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <pre className="flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[11px] leading-relaxed text-emerald-300">
+          {bundleJson}
+        </pre>
+      </div>
+    </div>
+  );
+}

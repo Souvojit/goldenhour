@@ -5,10 +5,12 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { createApiRouter } from './routes/api.js';
 import {
+  autoSyncRunningLocation,
   connectDatabase,
   getStorageMode,
   updateAmbulanceCoordinates,
 } from './services/dataStore.js';
+import { isValidLngLat } from './utils/geo.js';
 
 dotenv.config();
 
@@ -38,8 +40,10 @@ app.get('/', (_req, res) => {
     mode: getStorageMode(),
     endpoints: [
       'GET /api/seed',
+      'POST /api/demo/reset',
       'GET /api/state',
       'POST /api/sos/trigger',
+      'POST /api/hospitals/sync-nearby',
       'PATCH /api/hospitals/:id/beds',
       'PATCH /api/incidents/:id/triage',
       'PATCH /api/incidents/:id/status',
@@ -63,7 +67,7 @@ io.on('connection', (socket) => {
 
     const lat = Number(payload.lat);
     const lng = Number(payload.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    if (!isValidLngLat(lng, lat)) return;
 
     try {
       await updateAmbulanceCoordinates(payload.ambulanceId, [lng, lat]);
@@ -94,6 +98,19 @@ async function start() {
       `[GoldenHour Backend] Listening on http://localhost:${PORT} (storage mode: ${mode})`
     );
   });
+
+  if (process.env.SKIP_AUTO_SYNC !== 'true') {
+    autoSyncRunningLocation()
+      .then((res) => {
+        if (res?.hospitalSource === 'openstreetmap') {
+          console.log(
+            `[GoldenHour] Auto-synced ${res.hospitals.length} nearby hospitals for ${res.locationLabel}`
+          );
+          io.emit('hospitals_synced', res);
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 start().catch((err) => {

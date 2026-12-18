@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Ambulance,
@@ -9,62 +9,22 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
+import { useGoldenHourSocket } from '../hooks/useGoldenHourSocket';
 import { api } from '../lib/api';
-import { socket } from '../lib/socket';
 
 export default function LandingPage() {
-  const [summary, setSummary] = useState({
-    hospitals: 0,
-    ambulances: 0,
-    availableAmbulances: 0,
-    icuBeds: 0,
-    activeIncidents: 0,
-    mode: '...',
-  });
+  const { hospitals, ambulances, incidents, locationLabel, storageMode, refreshState } =
+    useGoldenHourSocket();
   const [seeding, setSeeding] = useState(false);
 
-  const loadState = async () => {
-    try {
-      const data = await api.getState();
-      const icuBeds = data.hospitals.reduce((acc, h) => acc + (h.icuBedsAvailable || 0), 0);
-      const availableAmbulances = data.ambulances.filter((a) => a.status === 'AVAILABLE').length;
-      setSummary({
-        hospitals: data.hospitals.length,
-        ambulances: data.ambulances.length,
-        availableAmbulances,
-        icuBeds,
-        activeIncidents: data.incidents.length,
-        mode: data.mode,
-      });
-    } catch {
-      // Backend may still be booting
-    }
-  };
-
-  useEffect(() => {
-    loadState();
-    const refresh = () => loadState();
-    socket.on('new_emergency', refresh);
-    socket.on('hospital_updated', refresh);
-    socket.on('hospital_reassigned', refresh);
-    socket.on('incident_status_updated', refresh);
-    socket.on('state_seeded', refresh);
-    socket.on('demo_reset', refresh);
-    return () => {
-      socket.off('new_emergency', refresh);
-      socket.off('hospital_updated', refresh);
-      socket.off('hospital_reassigned', refresh);
-      socket.off('incident_status_updated', refresh);
-      socket.off('state_seeded', refresh);
-      socket.off('demo_reset', refresh);
-    };
-  }, []);
+  const icuBeds = hospitals.reduce((acc, h) => acc + (h.icuBedsAvailable || 0), 0);
+  const availableAmbulances = ambulances.filter((a) => a.status === 'AVAILABLE').length;
 
   const handleSeed = async () => {
     setSeeding(true);
     try {
-      await api.seedDemo();
-      await loadState();
+      await api.resetDemo();
+      await refreshState();
     } finally {
       setSeeding(false);
     }
@@ -78,7 +38,7 @@ export default function LandingPage() {
       accent: 'from-rose-600/20 to-rose-950/40 border-rose-500/40',
       btn: 'bg-rose-600 hover:bg-rose-500',
       description:
-        'Mobile-first SOS trigger with cached Medical ID, real accelerometer crash detection, 15s abort countdown, and live ambulance tracking.',
+        'Mobile-first SOS trigger with cached Medical ID, real accelerometer crash detection, Bystander mode, offline SMS fallback, and live tracking.',
     },
     {
       title: 'Paramedic / Ambulance Driver',
@@ -87,7 +47,7 @@ export default function LandingPage() {
       accent: 'from-amber-600/20 to-amber-950/40 border-amber-500/40',
       btn: 'bg-amber-600 hover:bg-amber-500',
       description:
-        'Receives instant dispatch alerts, simulates smooth live GPS movement to crash site & hospital, and pushes one-tap trauma triage tags.',
+        'Receives instant dispatch alerts, simulates smooth road-snapped GPS movement to crash site & hospital, and pushes one-tap trauma triage tags.',
     },
     {
       title: 'Hospital Trauma Command',
@@ -114,7 +74,8 @@ export default function LandingPage() {
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
               Open all three role views side-by-side in separate browser tabs for a complete live
-              emergency simulation around Howrah &amp; Kolkata.
+              emergency simulation around <strong className="text-white">{locationLabel}</strong>{' '}
+              ({storageMode}).
             </p>
           </div>
 
@@ -131,23 +92,23 @@ export default function LandingPage() {
         <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="text-xs font-medium text-slate-400">Hospitals Online</div>
-            <div className="mt-1 text-2xl font-extrabold text-sky-400">{summary.hospitals}</div>
+            <div className="mt-1 text-2xl font-extrabold text-sky-400">{hospitals.length}</div>
           </div>
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="text-xs font-medium text-slate-400">ICU Beds Ready</div>
-            <div className="mt-1 text-2xl font-extrabold text-emerald-400">{summary.icuBeds}</div>
+            <div className="mt-1 text-2xl font-extrabold text-emerald-400">{icuBeds}</div>
           </div>
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="text-xs font-medium text-slate-400">Available Fleet</div>
             <div className="mt-1 text-2xl font-extrabold text-amber-400">
-              {summary.availableAmbulances} / {summary.ambulances}
+              {availableAmbulances} / {ambulances.length}
             </div>
           </div>
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="text-xs font-medium text-slate-400">Active Emergencies</div>
             <div className="mt-1 flex items-center gap-2 text-2xl font-extrabold text-rose-400">
               <HeartPulse className="h-5 w-5" />
-              {summary.activeIncidents}
+              {incidents.length}
             </div>
           </div>
         </div>

@@ -1,15 +1,36 @@
-// Seed data centered around Howrah / Kolkata (22.5958, 88.2636)
+// Seed data centered around Howrah / Kolkata (22.5825, 88.3105)
 // GeoJSON coordinates strictly follow [longitude, latitude].
 
 export const SEED_HOSPITALS = [
   {
+    name: 'Shibpur Urban Stabilization Clinic',
+    location: {
+      type: 'Point',
+      coordinates: [88.3118, 22.5805], // ~250m from Howrah Maidan crash site (Level III)
+    },
+    icuBedsAvailable: 2,
+    traumaLevel: 3,
+    hasCT: false,
+    hasNeuro: false,
+    pmRahatEmpaneled: true,
+    bloodBankStock: {
+      O_NEG: 2,
+      O_POS: 4,
+      A_POS: 3,
+      B_POS: 3,
+    },
+  },
+  {
     name: 'Howrah District Hospital',
     location: {
       type: 'Point',
-      coordinates: [88.3168, 22.5877],
+      coordinates: [88.3168, 22.5877], // ~860m from Howrah Maidan crash site (Level I)
     },
     icuBedsAvailable: 6,
     traumaLevel: 1,
+    hasCT: true,
+    hasNeuro: true,
+    pmRahatEmpaneled: true,
     bloodBankStock: {
       O_NEG: 8,
       O_POS: 16,
@@ -21,10 +42,13 @@ export const SEED_HOSPITALS = [
     name: 'Narayana Superspeciality Hospital, Howrah',
     location: {
       type: 'Point',
-      coordinates: [88.3082, 22.5675],
+      coordinates: [88.3082, 22.5675], // Level II surgical + CT
     },
     icuBedsAvailable: 7,
     traumaLevel: 2,
+    hasCT: true,
+    hasNeuro: false,
+    pmRahatEmpaneled: true,
     bloodBankStock: {
       O_NEG: 6,
       O_POS: 14,
@@ -36,10 +60,13 @@ export const SEED_HOSPITALS = [
     name: 'SSKM (IPGMER) Trauma Centre',
     location: {
       type: 'Point',
-      coordinates: [88.3426, 22.5396],
+      coordinates: [88.3426, 22.5396], // Level I apex trauma center
     },
     icuBedsAvailable: 9,
     traumaLevel: 1,
+    hasCT: true,
+    hasNeuro: true,
+    pmRahatEmpaneled: true,
     bloodBankStock: {
       O_NEG: 12,
       O_POS: 22,
@@ -48,28 +75,16 @@ export const SEED_HOSPITALS = [
     },
   },
   {
-    name: 'Calcutta Medical College & Hospital',
-    location: {
-      type: 'Point',
-      coordinates: [88.3627, 22.5736],
-    },
-    icuBedsAvailable: 5,
-    traumaLevel: 1,
-    bloodBankStock: {
-      O_NEG: 9,
-      O_POS: 19,
-      A_POS: 15,
-      B_POS: 13,
-    },
-  },
-  {
     name: 'Apollo Multispeciality Hospital, Kolkata',
     location: {
       type: 'Point',
-      coordinates: [88.4017, 22.5744],
+      coordinates: [88.4017, 22.5744], // Level I trauma center
     },
     icuBedsAvailable: 8,
     traumaLevel: 1,
+    hasCT: true,
+    hasNeuro: true,
+    pmRahatEmpaneled: true,
     bloodBankStock: {
       O_NEG: 10,
       O_POS: 20,
