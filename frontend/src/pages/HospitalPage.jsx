@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
 import {
   Activity,
   AlertTriangle,
@@ -8,6 +7,7 @@ import {
   Building2,
   Clock,
   Droplets,
+  Eye,
   Minus,
   Phone,
   Plus,
@@ -15,21 +15,18 @@ import {
   ShieldAlert,
   Stethoscope,
 } from 'lucide-react';
+import LiveMap from '../components/LiveMap';
 import { api } from '../lib/api';
-import { socket } from '../lib/socket';
-import { playDispatchAlert } from '../lib/sound';
 import {
   distanceMeters,
   estimateEtaSeconds,
+  fetchRoadRoute,
   formatEta,
   HOWRAH_CENTER,
   toLatLng,
 } from '../lib/geo';
-import {
-  createAmbulanceIcon,
-  createCrashIcon,
-  createHospitalIcon,
-} from '../components/MapMarkers';
+import { socket } from '../lib/socket';
+import { playDispatchAlert } from '../lib/sound';
 
 const BLOOD_KEYS = [
   { key: 'O_NEG', label: 'O-' },
@@ -43,6 +40,8 @@ export default function HospitalPage() {
   const [ambulances, setAmbulances] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [etaByIncident, setEtaByIncident] = useState({});
+  const [routesByIncident, setRoutesByIncident] = useState({});
+  const [reassignmentBanner, setReassignmentBanner] = useState(null);
   const [storageMode, setStorageMode] = useState('...');
   const [selectedHospitalId, setSelectedHospitalId] = useState('');
   const [seeding, setSeeding] = useState(false);
@@ -99,6 +98,69 @@ export default function HospitalPage() {
     return () => clearInterval(timer);
   }, [incidents]);
 
+  // Fetch OSRM road-snapped polylines whenever active incident set, status, or targetHospital changes
+  const routeDepsKey = useMemo(
+    () =>
+      incidents
+        .map(
+          (i) =>
+            `${i._id}:${i.status}:${i.targetHospital?._id || i.targetHospital}:${
+              i.assignedAmbulance?._id || i.assignedAmbulance
+            }`
+        )
+        .join('|'),
+    [incidents]
+  );
+
+  useEffect(() => {
+    if (incidents.length === 0) {
+      setRoutesByIncident({});
+      return;
+    }
+
+    let cancelled = false;
+
+    async function resolveRoutes() {
+      const nextRoutes = {};
+      for (const inc of incidents) {
+        const crashPos = toLatLng(inc.location.coordinates);
+        const ambId = inc.assignedAmbulance?._id || inc.assignedAmbulance;
+        const liveAmb = ambulances.find((a) => a._id === ambId) || inc.assignedAmbulance;
+        const ambPos = liveAmb?.location?.coordinates
+          ? toLatLng(liveAmb.location.coordinates)
+          : null;
+        const hospPos = inc.targetHospital?.location?.coordinates
+          ? toLatLng(inc.targetHospital.location.coordinates)
+          : null;
+
+        let toScene = [];
+        let toHospital = [];
+
+        if (ambPos && inc.status !== 'PICKED_UP') {
+          const r1 = await fetchRoadRoute(ambPos, crashPos);
+          toScene = r1.coordinates;
+        }
+        if (hospPos) {
+          const origin = inc.status === 'PICKED_UP' && ambPos ? ambPos : crashPos;
+          const r2 = await fetchRoadRoute(origin, hospPos);
+          toHospital = r2.coordinates;
+        }
+
+        nextRoutes[inc._id] = { toScene, toHospital };
+      }
+
+      if (!cancelled) {
+        setRoutesByIncident(nextRoutes);
+      }
+    }
+
+    resolveRoutes();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeDepsKey]);
+
   // Real-time Socket.io listeners
   useEffect(() => {
     const onNewEmergency = (payload) => {
@@ -106,6 +168,7 @@ export default function HospitalPage() {
       if (!newIncident) return;
 
       playDispatchAlert();
+      setReassignmentBanner(null);
       setIncidents((prev) => [newIncident, ...prev.filter((i) => i._id !== newIncident._id)]);
 
       if (payload.ambulance) {
@@ -152,6 +215,22 @@ export default function HospitalPage() {
       );
     };
 
+    const onHospitalReassigned = (payload) => {
+      if (!payload?.incident) return;
+      playDispatchAlert();
+      setIncidents((prev) =>
+        prev.map((i) => (i._id === payload.incidentId ? payload.incident : i))
+      );
+      if (payload.newHospital?._id) {
+        setSelectedHospitalId(payload.newHospital._id);
+      }
+      setReassignmentBanner({
+        oldHospitalName: payload.oldHospitalName,
+        newHospitalName: payload.newHospital?.name,
+        reason: payload.reason || 'ICU capacity reached',
+      });
+    };
+
     const onTriageUpdated = (updatedIncident) => {
       if (!updatedIncident?._id) return;
       setIncidents((prev) =>
@@ -173,28 +252,34 @@ export default function HospitalPage() {
       }
     };
 
-    const onSeeded = (state) => {
+    const onReset = (state) => {
       setHospitals(state.hospitals || []);
       setAmbulances(state.ambulances || []);
       setIncidents(state.incidents || []);
       setEtaByIncident({});
+      setRoutesByIncident({});
+      setReassignmentBanner(null);
       setSelectedHospitalId(state.hospitals?.[0]?._id || '');
     };
 
     socket.on('new_emergency', onNewEmergency);
     socket.on('ambulance_location_update', onAmbulanceLocation);
     socket.on('hospital_updated', onHospitalUpdated);
+    socket.on('hospital_reassigned', onHospitalReassigned);
     socket.on('triage_updated', onTriageUpdated);
     socket.on('incident_status_updated', onStatusUpdated);
-    socket.on('state_seeded', onSeeded);
+    socket.on('state_seeded', onReset);
+    socket.on('demo_reset', onReset);
 
     return () => {
       socket.off('new_emergency', onNewEmergency);
       socket.off('ambulance_location_update', onAmbulanceLocation);
       socket.off('hospital_updated', onHospitalUpdated);
+      socket.off('hospital_reassigned', onHospitalReassigned);
       socket.off('triage_updated', onTriageUpdated);
       socket.off('incident_status_updated', onStatusUpdated);
-      socket.off('state_seeded', onSeeded);
+      socket.off('state_seeded', onReset);
+      socket.off('demo_reset', onReset);
     };
   }, []);
 
@@ -228,7 +313,7 @@ export default function HospitalPage() {
     setSeeding(true);
     setErrorMsg('');
     try {
-      await api.seedDemo();
+      await api.resetDemo();
       await loadState();
     } catch (err) {
       setErrorMsg(err.message);
@@ -256,6 +341,33 @@ export default function HospitalPage() {
     () => new Set(incidents.map((i) => i.targetHospital?._id || i.targetHospital).filter(Boolean)),
     [incidents]
   );
+
+  const routeSegments = useMemo(() => {
+    const segs = [];
+    for (const inc of incidents) {
+      const entry = routesByIncident[inc._id];
+      if (!entry) continue;
+
+      if (entry.toScene?.length >= 2 && inc.status !== 'PICKED_UP') {
+        segs.push({
+          id: `${inc._id}-scene`,
+          positions: entry.toScene,
+          color: '#f43f5e',
+          weight: 4,
+        });
+      }
+      if (entry.toHospital?.length >= 2) {
+        segs.push({
+          id: `${inc._id}-hospital`,
+          positions: entry.toHospital,
+          color: inc.status === 'PICKED_UP' ? '#f59e0b' : '#38bdf8',
+          weight: 4,
+          dashArray: inc.status === 'PICKED_UP' ? undefined : '7 6',
+        });
+      }
+    }
+    return segs;
+  }, [incidents, routesByIncident]);
 
   return (
     <div className="flex min-h-[calc(100vh-53px)] flex-col bg-slate-950 text-slate-100">
@@ -317,6 +429,24 @@ export default function HospitalPage() {
         </div>
       )}
 
+      {reassignmentBanner && (
+        <div className="flex items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
+          <div>
+            <strong className="uppercase tracking-wider text-amber-300">
+              Zero-Bed Load Balancing ({reassignmentBanner.reason}):
+            </strong>{' '}
+            <span className="line-through opacity-75">{reassignmentBanner.oldHospitalName}</span> →{' '}
+            <strong className="text-white">{reassignmentBanner.newHospitalName}</strong>
+          </div>
+          <button
+            onClick={() => setReassignmentBanner(null)}
+            className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Main Split Command Layout */}
       <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-3 lg:grid-cols-12 lg:p-4">
         {/* Live Leaflet Map */}
@@ -324,7 +454,7 @@ export default function HospitalPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/90 px-4 py-2 text-xs">
             <span className="flex items-center gap-1.5 font-bold text-slate-200">
               <Activity className="h-4 w-4 text-emerald-400" />
-              Live Geospatial Fleet &amp; Trauma Map
+              Live Geospatial Fleet &amp; Road-Snapped Trauma Map
             </span>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
               <span className="flex items-center gap-1">
@@ -344,101 +474,15 @@ export default function HospitalPage() {
           </div>
 
           <div className="relative flex-1 min-h-[380px]">
-            <MapContainer
+            <LiveMap
+              hospitals={hospitals}
+              ambulances={ambulances}
+              incidents={incidents}
+              routeSegments={routeSegments}
               center={HOWRAH_CENTER}
               zoom={12}
               className="h-full w-full min-h-[380px]"
-            >
-              <TileLayer
-                attribution="&copy; OpenStreetMap contributors"
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-
-              {/* Hospitals */}
-              {hospitals.map((h) => (
-                <Marker
-                  key={h._id}
-                  position={toLatLng(h.location.coordinates)}
-                  icon={createHospitalIcon(h.icuBedsAvailable)}
-                >
-                  <Popup>
-                    <div className="min-w-[190px] text-slate-900">
-                      <div className="font-extrabold">{h.name}</div>
-                      <div className="mt-1 text-xs">
-                        Trauma Level {h.traumaLevel} • <strong>{h.icuBedsAvailable}</strong> ICU
-                        Beds
-                      </div>
-                      <div className="mt-1 text-[11px] text-slate-600">
-                        O-: {h.bloodBankStock?.O_NEG ?? 0} | O+: {h.bloodBankStock?.O_POS ?? 0} | A+:{' '}
-                        {h.bloodBankStock?.A_POS ?? 0} | B+: {h.bloodBankStock?.B_POS ?? 0}
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
-
-              {/* Ambulances */}
-              {ambulances.map((amb) => (
-                <Marker
-                  key={amb._id}
-                  position={toLatLng(amb.location.coordinates)}
-                  icon={createAmbulanceIcon(amb.status, amb.callSign)}
-                >
-                  <Popup>
-                    <div className="text-slate-900">
-                      <div className="font-extrabold">{amb.callSign}</div>
-                      <div className="text-xs">Driver: {amb.driverName}</div>
-                      <div className="text-xs font-semibold">Status: {amb.status}</div>
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
-
-              {/* Active Crash Sites & Route Polylines */}
-              {incidents.map((inc) => {
-                const crashPos = toLatLng(inc.location.coordinates);
-                const ambId = inc.assignedAmbulance?._id || inc.assignedAmbulance;
-                const liveAmb = ambulances.find((a) => a._id === ambId) || inc.assignedAmbulance;
-                const ambPos = liveAmb?.location?.coordinates
-                  ? toLatLng(liveAmb.location.coordinates)
-                  : null;
-                const hospPos = inc.targetHospital?.location?.coordinates
-                  ? toLatLng(inc.targetHospital.location.coordinates)
-                  : null;
-
-                const routePositions = [];
-                if (ambPos) routePositions.push(ambPos);
-                if (inc.status !== 'PICKED_UP') routePositions.push(crashPos);
-                if (hospPos) routePositions.push(hospPos);
-
-                return (
-                  <div key={inc._id}>
-                    <Marker position={crashPos} icon={createCrashIcon()}>
-                      <Popup>
-                        <div className="text-slate-900">
-                          <div className="font-extrabold text-rose-700">
-                            SOS: {inc.victimName} ({inc.bloodGroup})
-                          </div>
-                          <div className="text-xs">Severity: {inc.severity}</div>
-                          <div className="text-xs">Status: {inc.status}</div>
-                        </div>
-                      </Popup>
-                    </Marker>
-
-                    {routePositions.length >= 2 && (
-                      <Polyline
-                        positions={routePositions}
-                        pathOptions={{
-                          color: inc.status === 'PICKED_UP' ? '#f59e0b' : '#f43f5e',
-                          weight: 4,
-                          dashArray: '8 6',
-                        }}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-            </MapContainer>
+            />
           </div>
         </div>
 
@@ -472,22 +516,34 @@ export default function HospitalPage() {
               <div className="mt-3 max-h-[340px] space-y-3 overflow-y-auto pr-1">
                 {incidents.map((inc) => {
                   const eta = etaByIncident[inc._id];
+                  const isBystander = inc.reportedBy === 'BYSTANDER';
                   return (
                     <div
                       key={inc._id}
-                      className="rounded-xl border border-rose-500/60 bg-gradient-to-b from-rose-950/60 to-slate-950 p-3.5 shadow-lg shadow-rose-950/40"
+                      className={`rounded-xl border p-3.5 shadow-lg ${
+                        isBystander
+                          ? 'border-amber-500/60 bg-gradient-to-b from-amber-950/40 to-slate-950 shadow-amber-950/30'
+                          : 'border-rose-500/60 bg-gradient-to-b from-rose-950/60 to-slate-950 shadow-rose-950/40'
+                      }`}
                     >
                       {/* Flashing Alert Banner */}
-                      <div className="flex items-center justify-between rounded-lg bg-rose-600/25 px-2.5 py-1.5 text-xs font-black text-rose-200 animate-pulse-fast">
+                      <div className="flex items-center justify-between gap-2 rounded-lg bg-rose-600/25 px-2.5 py-1.5 text-xs font-black text-rose-200 animate-pulse-fast">
                         <span className="flex items-center gap-1.5">
                           <ShieldAlert className="h-4 w-4 text-rose-400" />
                           {inc.status === 'PICKED_UP'
                             ? 'INCOMING TRAUMA TRANSFER'
                             : 'CRITICAL SOS DISPATCHED'}
                         </span>
-                        <span className="rounded bg-rose-600 px-2 py-0.5 text-[10px] text-white">
-                          {inc.severity}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {isBystander && (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
+                              <Eye className="h-2.5 w-2.5" /> BYSTANDER
+                            </span>
+                          )}
+                          <span className="rounded bg-rose-600 px-2 py-0.5 text-[10px] text-white">
+                            {inc.severity}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -497,11 +553,18 @@ export default function HospitalPage() {
                             <Phone className="h-3 w-3 text-emerald-400" />
                             {inc.emergencyContact}
                           </div>
+                          {inc.bystanderNote && (
+                            <div className="mt-1 text-[11px] italic text-amber-300">
+                              Witness note: &ldquo;{inc.bystanderNote}&rdquo;
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2">
                           <div className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-center">
-                            <div className="text-[9px] font-bold uppercase text-rose-300">Blood</div>
+                            <div className="text-[9px] font-bold uppercase text-rose-300">
+                              Blood
+                            </div>
                             <div className="text-sm font-black text-rose-300">{inc.bloodGroup}</div>
                           </div>
                           <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-center">
@@ -534,7 +597,7 @@ export default function HospitalPage() {
                       <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                         <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           <Stethoscope className="h-3 w-3 text-sky-400" />
-                          Live Paramedic Triage Tags
+                          Live Paramedic &amp; Scene Triage Tags
                         </div>
                         {inc.triageNotes?.length > 0 ? (
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -603,7 +666,7 @@ export default function HospitalPage() {
                   <div>
                     <div className="text-xs font-bold text-slate-300">ICU Beds Available</div>
                     <div className="text-[11px] text-slate-500">
-                      Auto-checked during SOS dispatch
+                      Auto-reroutes incoming ambulances if dropped to 0
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

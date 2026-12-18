@@ -46,13 +46,17 @@ export default function LandingPage() {
     const refresh = () => loadState();
     socket.on('new_emergency', refresh);
     socket.on('hospital_updated', refresh);
+    socket.on('hospital_reassigned', refresh);
     socket.on('incident_status_updated', refresh);
     socket.on('state_seeded', refresh);
+    socket.on('demo_reset', refresh);
     return () => {
       socket.off('new_emergency', refresh);
       socket.off('hospital_updated', refresh);
+      socket.off('hospital_reassigned', refresh);
       socket.off('incident_status_updated', refresh);
       socket.off('state_seeded', refresh);
+      socket.off('demo_reset', refresh);
     };
   }, []);
 

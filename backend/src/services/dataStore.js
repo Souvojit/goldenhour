@@ -194,10 +194,15 @@ async function findNearestAmbulanceMongo(coordinates) {
   return nearest ? nearest.item : null;
 }
 
-async function findNearestHospitalMongo(coordinates) {
+async function findNearestHospitalMongo(coordinates, excludeHospitalId = null) {
+  const query = {
+    icuBedsAvailable: { $gt: 0 },
+    ...(excludeHospitalId ? { _id: { $ne: excludeHospitalId } } : {}),
+  };
+
   try {
     const doc = await Hospital.findOne({
-      icuBedsAvailable: { $gt: 0 },
+      ...query,
       location: {
         $near: {
           $geometry: { type: 'Point', coordinates },
@@ -209,7 +214,7 @@ async function findNearestHospitalMongo(coordinates) {
     // Fallback to Haversine below if 2dsphere index is still building
   }
 
-  const hospitals = await Hospital.find({ icuBedsAvailable: { $gt: 0 } });
+  const hospitals = await Hospital.find(query);
   const nearest = findNearestByHaversine(hospitals, coordinates);
   return nearest ? nearest.item : null;
 }
@@ -221,7 +226,12 @@ export async function createSosIncident({
   coordinates,
   severity = 'CRITICAL',
   triageNotes = [],
+  reportedBy = 'SELF',
+  bystanderNote = '',
 }) {
+  const normalizedReportedBy = reportedBy === 'BYSTANDER' ? 'BYSTANDER' : 'SELF';
+  const cleanNote = String(bystanderNote || '').trim();
+
   if (storageMode === 'memory') {
     const availableAmbs = memoryStore.ambulances.filter((a) => a.status === 'AVAILABLE');
     const nearestAmb = findNearestByHaversine(availableAmbs, coordinates);
@@ -245,6 +255,8 @@ export async function createSosIncident({
       location: { type: 'Point', coordinates },
       severity,
       triageNotes: Array.isArray(triageNotes) ? triageNotes : [],
+      reportedBy: normalizedReportedBy,
+      bystanderNote: cleanNote,
       assignedAmbulance: nearestAmb.item._id,
       targetHospital: nearestHosp.item._id,
       status: 'ACTIVE',
@@ -285,6 +297,8 @@ export async function createSosIncident({
     location: { type: 'Point', coordinates },
     severity,
     triageNotes: Array.isArray(triageNotes) ? triageNotes : [],
+    reportedBy: normalizedReportedBy,
+    bystanderNote: cleanNote,
     assignedAmbulance: ambulance._id,
     targetHospital: hospital._id,
     status: 'ACTIVE',
@@ -335,14 +349,89 @@ export async function updateHospitalBedsAndStock(hospitalId, payload) {
     const hospital = memoryStore.hospitals.find((h) => h._id === hospitalId);
     if (!hospital) return null;
     applyUpdates(hospital);
-    return clone(hospital);
+
+    const reassignments = [];
+    if (hospital.icuBedsAvailable === 0) {
+      const affectedIncidents = memoryStore.incidents.filter(
+        (i) =>
+          i.targetHospital === hospital._id &&
+          (i.status === 'ACTIVE' || i.status === 'PICKED_UP')
+      );
+
+      for (const inc of affectedIncidents) {
+        const amb = memoryStore.ambulances.find((a) => a._id === inc.assignedAmbulance);
+        const searchOrigin =
+          inc.status === 'PICKED_UP' && amb?.location?.coordinates
+            ? amb.location.coordinates
+            : inc.location.coordinates;
+
+        const readyOthers = memoryStore.hospitals.filter(
+          (h) => h._id !== hospital._id && h.icuBedsAvailable > 0
+        );
+        const nextHospitalMatch = findNearestByHaversine(readyOthers, searchOrigin);
+        if (nextHospitalMatch) {
+          inc.targetHospital = nextHospitalMatch.item._id;
+          const populatedIncident = populateMemoryIncident(inc);
+          reassignments.push({
+            incidentId: inc._id,
+            incident: populatedIncident,
+            oldHospitalId: hospital._id,
+            oldHospitalName: hospital.name,
+            newHospital: clone(nextHospitalMatch.item),
+            reason: 'ICU capacity reached',
+          });
+        }
+      }
+    }
+
+    return { hospital: clone(hospital), reassignments };
   }
 
   const hospital = await Hospital.findById(hospitalId);
   if (!hospital) return null;
   applyUpdates(hospital);
   await hospital.save();
-  return hospital.toObject();
+
+  const reassignments = [];
+  if (hospital.icuBedsAvailable === 0) {
+    const affectedIncidents = await Incident.find({
+      targetHospital: hospital._id,
+      status: { $in: ['ACTIVE', 'PICKED_UP'] },
+    }).populate('assignedAmbulance');
+
+    for (const inc of affectedIncidents) {
+      const searchOrigin =
+        inc.status === 'PICKED_UP' && inc.assignedAmbulance?.location?.coordinates
+          ? inc.assignedAmbulance.location.coordinates
+          : inc.location.coordinates;
+
+      const nextHospital = await findNearestHospitalMongo(searchOrigin, hospital._id);
+      if (nextHospital) {
+        inc.targetHospital = nextHospital._id;
+        await inc.save();
+        const populatedIncident = await Incident.findById(inc._id)
+          .populate('assignedAmbulance')
+          .populate('targetHospital')
+          .lean();
+
+        reassignments.push({
+          incidentId: String(inc._id),
+          incident: populatedIncident,
+          oldHospitalId: String(hospital._id),
+          oldHospitalName: hospital.name,
+          newHospital: nextHospital.toObject(),
+          reason: 'ICU capacity reached',
+        });
+      }
+    }
+  }
+
+  return { hospital: hospital.toObject(), reassignments };
+}
+
+export async function resetDemoState() {
+  await seedAll({ reset: true });
+  return getSystemState();
 }
 
 export async function updateIncidentTriage(incidentId, { triageNotes, severity }) {

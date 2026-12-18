@@ -42,6 +42,16 @@ const incidentSchema = new mongoose.Schema({
     type: [String],
     default: [],
   },
+  reportedBy: {
+    type: String,
+    enum: ['SELF', 'BYSTANDER'],
+    default: 'SELF',
+  },
+  bystanderNote: {
+    type: String,
+    default: '',
+    trim: true,
+  },
   assignedAmbulance: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Ambulance',
