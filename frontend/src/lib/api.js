@@ -19,6 +19,10 @@ async function request(path, options = {}) {
 export const api = {
   getState: () => request('/api/state'),
   seedDemo: () => request('/api/seed'),
+  resetDemo: () =>
+    request('/api/demo/reset', {
+      method: 'POST',
+    }),
   triggerSos: (payload) =>
     request('/api/sos/trigger', {
       method: 'POST',

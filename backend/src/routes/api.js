@@ -3,6 +3,7 @@ import {
   createSosIncident,
   getStorageMode,
   getSystemState,
+  resetDemoState,
   seedAll,
   updateHospitalBedsAndStock,
   updateIncidentStatus,
@@ -32,6 +33,20 @@ export function createApiRouter(io) {
     }
   });
 
+  // POST /api/demo/reset — clears active incidents & resets fleet/beds to initial seed values
+  router.post('/demo/reset', async (_req, res, next) => {
+    try {
+      const state = await resetDemoState();
+      io.emit('demo_reset', state);
+      res.json({
+        message: 'Demo state reset to initial Howrah / Kolkata seed.',
+        ...state,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // GET /api/state — returns all hospitals, ambulances, and active incidents
   router.get('/state', async (_req, res, next) => {
     try {
@@ -51,6 +66,8 @@ export function createApiRouter(io) {
         emergencyContact = '112',
         severity = 'CRITICAL',
         triageNotes = [],
+        reportedBy = 'SELF',
+        bystanderNote = '',
         coordinates,
         location,
         lng,
@@ -75,6 +92,8 @@ export function createApiRouter(io) {
         coordinates: normalizedCoords,
         severity,
         triageNotes,
+        reportedBy,
+        bystanderNote,
       });
 
       if (result.error) {
@@ -91,12 +110,20 @@ export function createApiRouter(io) {
   // PATCH /api/hospitals/:id/beds — real-time ICU bed & blood bank capacity updates
   router.patch('/hospitals/:id/beds', async (req, res, next) => {
     try {
-      const updated = await updateHospitalBedsAndStock(req.params.id, req.body || {});
-      if (!updated) {
+      const result = await updateHospitalBedsAndStock(req.params.id, req.body || {});
+      if (!result) {
         return res.status(404).json({ error: 'Hospital not found' });
       }
-      io.emit('hospital_updated', updated);
-      return res.json(updated);
+
+      io.emit('hospital_updated', result.hospital);
+      for (const reassignment of result.reassignments) {
+        io.emit('hospital_reassigned', reassignment);
+      }
+
+      return res.json({
+        ...result.hospital,
+        reassignments: result.reassignments,
+      });
     } catch (err) {
       next(err);
     }

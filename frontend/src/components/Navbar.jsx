@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -7,8 +7,10 @@ import {
   ExternalLink,
   HeartPulse,
   Radio,
+  RotateCcw,
   ShieldAlert,
 } from 'lucide-react';
+import { api } from '../lib/api';
 import { socket } from '../lib/socket';
 
 const ROLE_LINKS = [
@@ -35,6 +37,9 @@ const ROLE_LINKS = [
 export default function Navbar() {
   const location = useLocation();
   const [connected, setConnected] = useState(socket.connected);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const confirmTimerRef = useRef(null);
 
   useEffect(() => {
     const onConnect = () => setConnected(true);
@@ -45,8 +50,29 @@ export default function Navbar() {
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
+      clearTimeout(confirmTimerRef.current);
     };
   }, []);
+
+  const handleResetDemo = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setConfirmReset(false), 3500);
+      return;
+    }
+
+    clearTimeout(confirmTimerRef.current);
+    setConfirmReset(false);
+    setResetting(true);
+    try {
+      await api.resetDemo();
+    } catch {
+      // Ignore transient error; offline state handled by pages
+    } finally {
+      setResetting(false);
+    }
+  };
 
   return (
     <header className="sticky top-0 z-50 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
@@ -96,6 +122,23 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleResetDemo}
+            disabled={resetting}
+            title="Reset all active incidents, ambulances, and ICU beds"
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+              confirmReset
+                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200 animate-pulse'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:bg-slate-800 hover:text-white'
+            } disabled:opacity-50`}
+          >
+            <RotateCcw className={`h-3.5 w-3.5 ${resetting ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">
+              {resetting ? 'Resetting...' : confirmReset ? 'Confirm Reset?' : 'Reset Demo'}
+            </span>
+          </button>
+
           <div
             className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
               connected
