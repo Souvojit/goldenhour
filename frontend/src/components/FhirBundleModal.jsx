@@ -116,6 +116,22 @@ export function buildFhirR4Bundle(incident) {
               code: { coding: [{ system: 'http://loinc.org', code: '72136-5', display: 'URGENCY P(MAIS 3+)' }] },
               valueQuantity: { value: t.pMais3Plus ?? 61, unit: '%' },
             },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '128462008', display: 'Head Injury Criterion (HIC15)' }] },
+              valueQuantity: { value: t.hic15 ?? 240, unit: 'HIC15' },
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '246262007', display: 'Peak Rotational Acceleration' }] },
+              valueQuantity: { value: t.rotationalAccelRadS2 ?? 2800, unit: 'rad/s2' },
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '272099008', display: 'Vehicle Occupant Count' }] },
+              valueQuantity: { value: t.occupantCount ?? 1, unit: 'occupants' },
+            },
+            {
+              code: { coding: [{ system: 'http://snomed.info/sct', code: '418138009', display: 'Corroborated Intake Sources' }] },
+              valueString: `${incident.corroborationCount || 1}x (${(incident.sources || [incident.intakeSource || 'SMARTPHONE_SENSOR']).join(', ')})`,
+            },
           ],
         },
       },

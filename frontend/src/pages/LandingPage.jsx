@@ -70,7 +70,7 @@ export default function LandingPage() {
               Real-Time Crash Detection &amp; Trauma Dispatch
             </div>
             <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-              Save the <span className="text-rose-500">Golden Hour</span>
+              Resque <span className="text-rose-500">Life</span>
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
               Open all three role views side-by-side in separate browser tabs for a complete live

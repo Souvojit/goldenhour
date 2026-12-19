@@ -1,4 +1,4 @@
-import { AlertTriangle, Car, Flame, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Car, Flame, ShieldCheck, Users } from 'lucide-react';
 
 export default function VehicleTelemetryStrip({ telemetry }) {
   if (!telemetry) return null;
@@ -12,7 +12,13 @@ export default function VehicleTelemetryStrip({ telemetry }) {
     propulsionType = 'ICE',
     evThermalAlert = false,
     pMais3Plus = 61,
+    hic15 = 240,
+    rotationalAccelRadS2 = 2800,
+    occupantCount = 1,
   } = telemetry;
+
+  const highRotationalTbi = rotationalAccelRadS2 >= 10000;
+  const pillionVulnerable = propulsionType === 'TWO_WHEELER' && occupantCount >= 2;
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-2.5 text-[11px]">
@@ -50,19 +56,59 @@ export default function VehicleTelemetryStrip({ telemetry }) {
         </div>
       </div>
 
+      {/* HIC15, Rotational Trauma & Occupant Count */}
+      <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center">
+        <div className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1">
+          <div className="text-[9px] uppercase text-slate-400">HIC15</div>
+          <div
+            className={`font-mono font-bold ${
+              hic15 >= 700 ? 'text-rose-400' : hic15 >= 400 ? 'text-amber-300' : 'text-emerald-300'
+            }`}
+          >
+            {hic15}
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1">
+          <div className="text-[9px] uppercase text-slate-400">Rot. TBI Risk</div>
+          <div
+            className={`font-mono font-bold ${
+              highRotationalTbi ? 'text-rose-400' : 'text-slate-200'
+            }`}
+          >
+            {rotationalAccelRadS2} rad/s²
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-800 bg-slate-900 px-2 py-1">
+          <div className="text-[9px] uppercase text-slate-400">Occupants</div>
+          <div className="inline-flex items-center justify-center gap-1 font-bold text-slate-200">
+            <Users className="h-3 w-3 text-sky-400" />
+            {occupantCount}
+            {pillionVulnerable ? ' (Pillion)' : ''}
+          </div>
+        </div>
+      </div>
+
+      {highRotationalTbi && (
+        <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+          High Rotational TBI Risk ({rotationalAccelRadS2} rad/s² • HIC15 {hic15})
+          {pillionVulnerable ? ' — Pillion Rider Vulnerability Flagged' : ''}
+        </div>
+      )}
+
       {evThermalAlert && (
         <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-200">
           <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
           EV Post-Crash HV Battery Off-Gas / Thermal Alert Active
         </div>
       )}
-      {!evThermalAlert && !restraintUsed && (
+      {!evThermalAlert && !highRotationalTbi && !restraintUsed && (
         <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[10px] font-bold text-rose-200">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
           Unrestrained Occupant — Elevated High-Energy Trauma Risk
         </div>
       )}
-      {!evThermalAlert && restraintUsed && (
+      {!evThermalAlert && !highRotationalTbi && restraintUsed && (
         <div className="mt-1.5 flex items-center gap-1 text-[10px] text-emerald-400/90">
           <ShieldCheck className="h-3 w-3" />
           Restraint &amp; sensor telemetry verified

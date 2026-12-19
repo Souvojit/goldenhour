@@ -17,7 +17,14 @@ export function createApiRouter(io) {
   const router = express.Router();
 
   router.get('/health', (_req, res) => {
-    res.json({ ok: true, mode: getStorageMode(), timestamp: new Date().toISOString() });
+    const store = getStorageMode();
+    res.json({
+      status: 'ok',
+      ok: true,
+      store,
+      mode: store,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // GET /api/seed — seeds 5 hospitals and 5 ambulances around Howrah / Kolkata
@@ -70,8 +77,10 @@ export function createApiRouter(io) {
         severity = 'CRITICAL',
         triageNotes = [],
         reportedBy = 'SELF',
+        intakeSource,
         bystanderNote = '',
         telemetry = {},
+        triggeredAt,
         coordinates,
         location,
         lng,
@@ -97,8 +106,10 @@ export function createApiRouter(io) {
         severity,
         triageNotes,
         reportedBy,
+        intakeSource,
         bystanderNote,
         telemetry,
+        triggeredAt,
       });
 
       if (result.error) {
@@ -106,6 +117,11 @@ export function createApiRouter(io) {
           error: result.error,
           ...(result.allHospitalsFull ? { allHospitalsFull: true } : {}),
         });
+      }
+
+      if (result.deduplicated) {
+        io.emit('incident_corroborated', result);
+        return res.status(200).json(result);
       }
 
       io.emit('new_emergency', result);

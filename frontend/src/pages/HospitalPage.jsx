@@ -44,6 +44,8 @@ export default function HospitalPage() {
   const [syncNotice, setSyncNotice] = useState('');
   const [fhirIncident, setFhirIncident] = useState(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [usingFallbackRoute, setUsingFallbackRoute] = useState(false);
+  const [lastDispatchLatencyMs, setLastDispatchLatencyMs] = useState(null);
   const [seeding, setSeeding] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -90,6 +92,9 @@ export default function HospitalPage() {
       if (payload.hospital?._id) {
         setSelectedHospitalId(payload.hospital._id);
       }
+      if (payload.dispatchLatencyMs != null) {
+        setLastDispatchLatencyMs(payload.dispatchLatencyMs);
+      }
       setEtaByIncident((prev) => ({
         ...prev,
         [payload.incident._id]: payload.etaToSceneSeconds ?? 120,
@@ -121,6 +126,8 @@ export default function HospitalPage() {
       setReassignmentBanner(null);
       setCapacityWarning('');
       setSyncNotice('');
+      setUsingFallbackRoute(false);
+      setLastDispatchLatencyMs(null);
       const nextCenter =
         Array.isArray(state?.center) && state.center.length === 2
           ? state.center
@@ -185,6 +192,7 @@ export default function HospitalPage() {
 
     async function resolveRoutes() {
       const nextRoutes = {};
+      let anyFallback = false;
       for (const inc of incidents) {
         const crashPos = toLatLng(inc.location.coordinates);
         const ambId = inc.assignedAmbulance?._id || inc.assignedAmbulance;
@@ -202,11 +210,13 @@ export default function HospitalPage() {
         if (ambPos && inc.status !== 'PICKED_UP') {
           const r1 = await fetchRoadRoute(ambPos, crashPos);
           toScene = r1.coordinates;
+          if (r1.isFallback) anyFallback = true;
         }
         if (hospPos) {
           const origin = inc.status === 'PICKED_UP' && ambPos ? ambPos : crashPos;
           const r2 = await fetchRoadRoute(origin, hospPos);
           toHospital = r2.coordinates;
+          if (r2.isFallback) anyFallback = true;
         }
 
         nextRoutes[inc._id] = { toScene, toHospital };
@@ -214,6 +224,7 @@ export default function HospitalPage() {
 
       if (!cancelled) {
         setRoutesByIncident(nextRoutes);
+        setUsingFallbackRoute(anyFallback);
       }
     }
 
@@ -338,6 +349,14 @@ export default function HospitalPage() {
     return { sortedHospitals: sorted, distanceByHospitalId: distMap };
   }, [activeReferenceCoords, hospitals]);
 
+  const dedupSuppressedCount = useMemo(
+    () => incidents.reduce((sum, inc) => sum + Math.max(0, (inc.corroborationCount || 1) - 1), 0),
+    [incidents]
+  );
+
+  const measuredLatencyMs =
+    incidents[0]?.dispatchLatencyMs ?? lastDispatchLatencyMs;
+
   const totalIcuBeds = useMemo(
     () => hospitals.reduce((sum, h) => sum + (h.icuBedsAvailable || 0), 0),
     [hospitals]
@@ -427,6 +446,22 @@ export default function HospitalPage() {
             <div className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5 font-bold text-sky-400">
               <BedDouble className="h-3.5 w-3.5" />
               Total ICU Beds: {totalIcuBeds}
+            </div>
+
+            {/* Live PoC Telemetry Badge */}
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/30 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
+              <span className="font-extrabold uppercase tracking-wider text-emerald-400">
+                Live PoC Telemetry
+              </span>
+              <span className="font-mono text-white">
+                {measuredLatencyMs != null ? `${measuredLatencyMs} ms` : '-- ms'}
+              </span>
+              <span className="text-slate-400">•</span>
+              <span>Dedup Suppressed: {dedupSuppressedCount}</span>
+              <span className="text-slate-400">•</span>
+              <span className={usingFallbackRoute ? 'text-amber-300' : 'text-sky-300'}>
+                {usingFallbackRoute ? 'Offline Fallback' : 'OSRM Road-Snapped'}
+              </span>
             </div>
 
             <button
@@ -578,6 +613,11 @@ export default function HospitalPage() {
                             : 'CRITICAL SOS DISPATCHED'}
                         </span>
                         <div className="flex items-center gap-1.5">
+                          {(inc.corroborationCount || 1) > 1 && (
+                            <span className="rounded bg-emerald-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
+                              x{inc.corroborationCount} CORROBORATED
+                            </span>
+                          )}
                           {isBystander && (
                             <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
                               <Eye className="h-2.5 w-2.5" /> BYSTANDER
@@ -588,6 +628,22 @@ export default function HospitalPage() {
                           </span>
                         </div>
                       </div>
+
+                      {(inc.sources?.length > 0 || inc.dispatchLatencyMs != null) && (
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+                          <span>
+                            Intake:{' '}
+                            <strong className="font-mono text-slate-200">
+                              {(inc.sources || [inc.intakeSource]).filter(Boolean).join(' + ')}
+                            </strong>
+                          </span>
+                          {inc.dispatchLatencyMs != null && (
+                            <span className="font-mono text-emerald-300">
+                              Dispatch: {inc.dispatchLatencyMs} ms
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {/* Dual NHAI 10-min SLA & Golden Hour Countdown */}
                       <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
