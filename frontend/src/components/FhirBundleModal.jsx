@@ -11,8 +11,9 @@ export function buildFhirR4Bundle(incident) {
 
   return {
     resourceType: 'Bundle',
-    id: `goldenhour-fhir-${incident._id}`,
+    id: `rescue-life-fhir-${incident._id}`,
     meta: {
+      source: 'Rescue Life EMS',
       lastUpdated: new Date().toISOString(),
       profile: ['https://nrces.in/ndhm/fhir/r4/StructureDefinition/DocumentBundle|ndhm.in#6.5.0'],
     },
@@ -189,7 +190,7 @@ export default function FhirBundleModal({ incident, onClose }) {
                 ABDM HL7 FHIR R4 Handover Bundle
               </div>
               <div className="text-[11px] text-slate-400">
-                Profile: ndhm.in#6.5.0 • Patient + Encounter + LOINC/SNOMED Observations
+                Issuer: Rescue Life EMS • Profile: ndhm.in#6.5.0 • Patient + Encounter + LOINC/SNOMED Observations
               </div>
             </div>
           </div>

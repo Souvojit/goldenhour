@@ -1,6 +1,6 @@
 import { haversineDistanceMeters } from './geo.js';
 
-const USER_AGENT = 'GoldenHour-IITM-Hackathon/1.0';
+const USER_AGENT = 'RescueLife-IITM-Hackathon/1.0';
 const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',

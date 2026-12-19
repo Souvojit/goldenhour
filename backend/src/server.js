@@ -50,7 +50,7 @@ app.use(express.json());
 
 app.get('/', (_req, res) => {
   res.json({
-    service: 'Resque Life Trauma Dispatch API',
+    service: 'Rescue Life Trauma Dispatch API',
     mode: getStorageMode(),
     endpoints: [
       'GET /api/seed',
@@ -109,7 +109,7 @@ async function start() {
   const mode = await connectDatabase(MONGO_URI);
   server.listen(PORT, () => {
     console.log(
-      `[GoldenHour Backend] Listening on http://localhost:${PORT} (storage mode: ${mode})`
+      `[Rescue Life Backend] Listening on http://localhost:${PORT} (storage mode: ${mode})`
     );
   });
 
@@ -118,7 +118,7 @@ async function start() {
       .then((res) => {
         if (res?.hospitalSource === 'openstreetmap') {
           console.log(
-            `[GoldenHour] Auto-synced ${res.hospitals.length} nearby hospitals for ${res.locationLabel}`
+            `[Rescue Life] Auto-synced ${res.hospitals.length} nearby hospitals for ${res.locationLabel}`
           );
           io.emit('hospitals_synced', res);
         }
@@ -128,6 +128,6 @@ async function start() {
 }
 
 start().catch((err) => {
-  console.error('[GoldenHour Backend] Startup failed:', err);
+  console.error('[Rescue Life Backend] Startup failed:', err);
   process.exit(1);
 });

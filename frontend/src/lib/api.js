@@ -29,7 +29,7 @@ async function request(path, options = {}) {
       ...options,
     });
   } catch {
-    throw new Error('Cannot reach Resque Life API server on port 5000. Run "npm run dev" in c:\\Road.');
+    throw new Error('Cannot reach Rescue Life API server on port 5000. Run "npm run dev" in c:\\Road.');
   }
 
   const data = await response.json().catch(() => ({}));

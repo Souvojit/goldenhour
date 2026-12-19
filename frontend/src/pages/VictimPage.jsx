@@ -577,7 +577,7 @@ export default function VictimPage() {
       .slice(0, 3);
   }, [activeCrashCoords, hospitals]);
   const smsBody = encodeURIComponent(
-    `RESQUE LIFE SOS! ${
+    `[RESCUE LIFE SOS] ${
       reportMode === 'BYSTANDER' ? 'Bystander Crash Report.' : `Victim: ${medicalId.victimName}.`
     } Blood: ${reportMode === 'BYSTANDER' ? 'Unknown' : medicalId.bloodGroup}. GPS: ${activeCrashCoords[1].toFixed(
       5

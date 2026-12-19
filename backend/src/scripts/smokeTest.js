@@ -51,7 +51,7 @@ async function ensureServer() {
 
   for (let i = 0; i < 100; i++) {
     if (proc.exitCode !== null) {
-      throw new Error(`GoldenHour backend exited early (${proc.exitCode}):\n${procLogs}`);
+      throw new Error(`Rescue Life backend exited early (${proc.exitCode}):\n${procLogs}`);
     }
     if (await isServerAlive(baseUrl)) {
       return { baseUrl, proc };
@@ -60,7 +60,7 @@ async function ensureServer() {
   }
 
   proc.kill();
-  throw new Error(`Failed to start GoldenHour backend for smoke test. Logs:\n${procLogs}`);
+  throw new Error(`Failed to start Rescue Life backend for smoke test. Logs:\n${procLogs}`);
 }
 
 async function runSmokeTest() {
@@ -299,7 +299,7 @@ async function runSmokeTest() {
     );
     console.log('[7/7] Invalid payload checks (400) & final POST /api/demo/reset OK');
 
-    console.log('\n=== GoldenHour Measured KPI Summary Table ===');
+    console.log('\n=== Rescue Life Measured KPI Summary Table ===');
     console.table([
       {
         Metric: 'Storage Backend Mode',

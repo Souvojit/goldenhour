@@ -1,4 +1,4 @@
-# Resque Life — Crashworthiness-Driven Trauma Dispatch & Pre-Arrival Readiness
+# Rescue Life — Crashworthiness-Driven Trauma Dispatch & Pre-Arrival Readiness
 
 **IIT Madras Road Safety Hackathon 2027 (CoERS) — Theme 03: Emergency Care that Saves Crash Victims**
 
@@ -15,7 +15,7 @@
   1. **Two-wheeler riders and pillion passengers** (vulnerable to high rotational brain injury and unhelmeted head trauma)
   2. **Four-wheeler occupants** (ICE, EV, and CNG vehicles requiring crashworthiness triage and ISO 17840 extrication safety)
   3. **Rural & highway crash victims** stranded across cellular dead zones where delayed discovery and uncoordinated hospital routing cost lives
-- **Context:** India's road network faces **1,84,769 annual fatalities** at **36.7 deaths per 100 accidents** (MoRTH 2025), with **71.5% of fatalities in rural corridors** and **424 NHAI highway cellular dead zones**. Resque Life compresses detection, ambulance dispatch, trauma-capable hospital matching, and pre-arrival clinical handover into the **NHAI 10-minute scene SLA** and **60-minute Golden Hour**.
+- **Context:** India's road network faces **1,84,769 annual fatalities** at **36.7 deaths per 100 accidents** (MoRTH 2025), with **71.5% of fatalities in rural corridors** and **424 NHAI highway cellular dead zones**. Rescue Life compresses detection, ambulance dispatch, trauma-capable hospital matching, and pre-arrival clinical handover into the **NHAI 10-minute scene SLA** and **60-minute Golden Hour**.
 
 ---
 
@@ -77,14 +77,14 @@ flowchart LR
 1. **Indoor / Tunnel GPS Drift:** Browser `navigator.geolocation` can drift by 50–300 m indoors or in underpasses; the demo therefore supports selectable corridor coordinates alongside live GPS, and Phase-2 relies on dedicated external L1/L5 NavIC+GPS hardware.
 2. **Android OEM Background Killing:** Aggressive battery managers on standalone mobile web/PWA apps can suspend background `DeviceMotionEvent` listeners; production in-vehicle protection requires dedicated always-powered hardware (V-Node / W-Node).
 3. **Rural Cellular Dead Zones:** Browser HTTP requests fail in zero-signal highway stretches. Phase-1 mitigates this with local `localStorage` queuing + auto-retry and a pre-filled `sms:112` URI; Phase-2 bridges dead zones via 865–868 MHz LoRa relay.
-4. **Public OSRM / Overpass Rate Limits:** Public OpenStreetMap routing and Overpass endpoints may throttle (`429`/`504`) under heavy load. Resque Life mitigates this with a 4-second `AbortController` timeout, in-memory coordinate caching, straight-line route fallback, and `seedData.js` hospital fallback.
+4. **Public OSRM / Overpass Rate Limits:** Public OpenStreetMap routing and Overpass endpoints may throttle (`429`/`504`) under heavy load. Rescue Life mitigates this with a 4-second `AbortController` timeout, in-memory coordinate caching, straight-line route fallback, and `seedData.js` hospital fallback.
 5. **Simulated Institutional Feeds:** Hospital ICU bed counts, blood bank stock, `e-DAR / CCTNS` packet verification, `PM-RAHAT` TMS 2.0 pre-auth approval, and `ABDM` FHIR R4 handover are simulated PoC workflows pending state health authority / NHA / NIC sandbox credentials.
 
 ---
 
 ## Real-World Deployment & Phase-2 Hardware Roadmap
 
-### Who Operates Resque Life Post-Pilot
+### Who Operates Rescue Life Post-Pilot
 - **108 / 112 State EMS Dispatch Centers:** Monitor multi-source corroborated crash alerts and fleet movement on the command map.
 - **NHAI Highway Patrol & Corridor Concessionaires:** Track 10-minute SLA compliance and dispatch nearest empanelled ambulances across dead-zone corridors.
 - **Empanelled MoHFW Trauma Centers (Level I–III):** Manage live ICU/blood capacity, prepare trauma bays from incoming biomechanics & ACS 2021 triage, and execute PM-RAHAT cashless pre-authorization + ABDM FHIR R4 admission.

@@ -111,7 +111,7 @@ export async function connectDatabase(mongoUri) {
     await ensureSeeded();
   } catch (err) {
     console.warn(
-      `[GoldenHour] MongoDB unreachable (${err.message}). Using automatic in-memory fallback store.`
+      `[Rescue Life] MongoDB unreachable (${err.message}). Using automatic in-memory fallback store.`
     );
     mongoose.disconnect().catch(() => {});
     storageMode = 'memory';

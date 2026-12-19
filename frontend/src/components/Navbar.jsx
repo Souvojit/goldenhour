@@ -83,7 +83,7 @@ export default function Navbar() {
           </span>
           <div className="leading-tight">
             <div className="text-sm font-extrabold tracking-tight sm:text-base">
-              Resque <span className="text-rose-500">Life</span>
+              Rescue <span className="text-rose-500">Life</span>
             </div>
             <div className="hidden text-[10px] font-medium uppercase tracking-wider text-slate-400 sm:block">
               Trauma Dispatch Network

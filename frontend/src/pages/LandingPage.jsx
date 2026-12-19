@@ -38,7 +38,7 @@ export default function LandingPage() {
       accent: 'from-rose-600/20 to-rose-950/40 border-rose-500/40',
       btn: 'bg-rose-600 hover:bg-rose-500',
       description:
-        'Mobile-first SOS trigger with cached Medical ID, real accelerometer crash detection, Bystander mode, offline SMS fallback, and live tracking.',
+        'Mobile-first Rescue Life SOS trigger with cached Medical ID, 3-gate crash filter, Bystander Sec. 134A mode, offline SMS fallback, and live tracking.',
     },
     {
       title: 'Paramedic / Ambulance Driver',
@@ -47,7 +47,7 @@ export default function LandingPage() {
       accent: 'from-amber-600/20 to-amber-950/40 border-amber-500/40',
       btn: 'bg-amber-600 hover:bg-amber-500',
       description:
-        'Receives instant dispatch alerts, simulates smooth road-snapped GPS movement to crash site & hospital, and pushes one-tap trauma triage tags.',
+        'Rescue Life responder unit receiving instant alerts, OSRM road-snapped routing, ISO 17840 rescue sheets, and deterministic ACS 2021 triage.',
     },
     {
       title: 'Hospital Trauma Command',
@@ -56,7 +56,7 @@ export default function LandingPage() {
       accent: 'from-sky-600/20 to-sky-950/40 border-sky-500/40',
       btn: 'bg-sky-600 hover:bg-sky-500',
       description:
-        'Full-screen command map over Howrah / Kolkata with live fleet tracking, incoming trauma alerts, ETA countdown, and ICU/Blood capacity controls.',
+        'Full-screen Rescue Life command map with live fleet tracking, NHAI 10m SLA & Golden Hour timers, ABDM FHIR R4 handover, and ICU capacity controls.',
     },
   ];
 
@@ -67,15 +67,15 @@ export default function LandingPage() {
           <div className="max-w-2xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Real-Time Crash Detection &amp; Trauma Dispatch
+              Rescue Life — Real-Time Crash Detection &amp; Trauma Dispatch
             </div>
             <h1 className="text-3xl font-black tracking-tight text-white sm:text-5xl">
-              Resque <span className="text-rose-500">Life</span>
+              Rescue <span className="text-rose-500">Life</span>
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-              Open all three role views side-by-side in separate browser tabs for a complete live
-              emergency simulation around <strong className="text-white">{locationLabel}</strong>{' '}
-              ({storageMode}).
+              Open all three Rescue Life role views side-by-side in separate browser tabs for a
+              complete live emergency simulation around{' '}
+              <strong className="text-white">{locationLabel}</strong> ({storageMode}).
             </p>
           </div>
 

@@ -11,7 +11,7 @@ export const BYSTANDER_TAGS = [
 const FIRST_AID_REMINDERS = [
   'Do NOT remove a motorcyclist’s helmet unless the airway is blocked.',
   'Apply firm direct pressure on heavy bleeding; do not move the spine unless fire/traffic threatens.',
-  'Keep the victim warm and monitor breathing until Resque Life paramedics arrive.',
+  'Keep the victim warm and monitor breathing until Rescue Life paramedics arrive.',
 ];
 
 export default function BystanderForm({
