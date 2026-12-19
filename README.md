@@ -1,58 +1,114 @@
-# Rescue Life — Crashworthiness-Driven Trauma Dispatch & Pre-Arrival Readiness
+<div align="center">
 
-**IIT Madras Road Safety Hackathon 2027 (CoERS) — Theme 03: Emergency Care that Saves Crash Victims**
+# Rescue Life
 
-- **Live Demo URL:** _[Add deployed Vercel / Render URL before submission]_
-- **Demo Video (≤ 2 min):** _[Add walkthrough video link before submission]_
-- **Screenshots:** _[Add Victim SOS, Paramedic Triage, and Hospital Command screenshots before submission]_
+**Crashworthiness-Driven Trauma Dispatch & Pre-Arrival Readiness Platform**
 
----
+*IIT Madras Road Safety Hackathon 2027 (CoERS) — Theme 03: Emergency Care that Saves Crash Victims*
 
-## Theme & Protected Road Users
+[![Stack](https://img.shields.io/badge/Stack-MERN%20%2B%20Socket.io%20%2B%20Leaflet-0284c7?style=flat-square)](#tech-stack)
+[![Routing](https://img.shields.io/badge/Routing-OSRM%20%2B%20MoHFW%20Level%20I--III-e11d48?style=flat-square)](#core-implemented-features-phase-1-software-poc)
+[![Standards](https://img.shields.io/badge/Standards-ACS%202021%20%7C%20ISO%2017840%20%7C%20ABDM%20FHIR%20R4-10b981?style=flat-square)](#core-implemented-features-phase-1-software-poc)
+[![Smoke Test](https://img.shields.io/badge/Smoke%20Test-7%2F7%20Checks%20PASS-22c55e?style=flat-square)](#verified-smoke-test--measured-kpi-benchmarks)
 
-- **Competition Track:** Theme 03 — *Emergency Care that Saves Crash Victims*
-- **Primary Protected Road Users:**
-  1. **Two-wheeler riders and pillion passengers** (vulnerable to high rotational brain injury and unhelmeted head trauma)
-  2. **Four-wheeler occupants** (ICE, EV, and CNG vehicles requiring crashworthiness triage and ISO 17840 extrication safety)
-  3. **Rural & highway crash victims** stranded across cellular dead zones where delayed discovery and uncoordinated hospital routing cost lives
-- **Context:** India's road network faces **1,84,769 annual fatalities** at **36.7 deaths per 100 accidents** (MoRTH 2025), with **71.5% of fatalities in rural corridors** and **424 NHAI highway cellular dead zones**. Rescue Life compresses detection, ambulance dispatch, trauma-capable hospital matching, and pre-arrival clinical handover into the **NHAI 10-minute scene SLA** and **60-minute Golden Hour**.
+**Live Demo URL:** _[Add deployed Vercel URL before submission]_ &nbsp;•&nbsp;
+**Demo Video (≤ 2 min):** _[Add walkthrough video link before submission]_ &nbsp;•&nbsp;
+**Repository:** [github.com/Souvojit/rescue-life](https://github.com/Souvojit/rescue-life)
 
----
-
-## What Runs Today (Phase-1 Software PoC)
-
-Built on **Node.js + Express + Socket.io + MongoDB (`2dsphere` geospatial index with automatic in-memory fallback) + React (Vite) + Tailwind CSS + Leaflet + OpenStreetMap**:
-
-1. **Multi-Gate False-Alarm Physics Rejection (`/victim`):**
-   - Includes a live **Simulate Pothole / Phone Drop (Test Filter)** verification panel demonstrating how a `31.0 g` peak shock with `8 ms` impact duration (`< 40 ms` deformation gate), `2.4 km/h` 250 ms $\Delta v$, and `0.31` EN 1317 ASI (Class A) is **rejected locally without dispatching an SOS**.
-   - Supports `DeviceMotionEvent` (`> 25 m/s²`) accelerometer monitoring and a 15-second audio/visual abort countdown for self-mode triggers.
-2. **Crashworthiness & Two-Wheeler Pillion Biomechanics:**
-   - Captures vehicle profile (`ICE`, `EV`, `TWO_WHEELER`), restraint status (`Seatbelt / Helmet Fastened`), and **Pillion Rider Present** (`occupantCount: 1 | 2`).
-   - Transmits $\Delta v$, EN 1317 `ASI` & grade, Principal Direction of Force (`PDOF`), `evThermalAlert`, URGENCY severe-injury probability `pMais3Plus`, `hic15` (`740` unhelmeted vs. `310` helmeted 2W), and `rotationalAccelRadS2` (`13,800 rad/s²` rotational TBI flag).
-3. **Multi-Source Intake & Spatial-Temporal Deduplication (`POST /api/sos/trigger`):**
-   - Accepts alerts from `SMARTPHONE_SENSOR`, `BYSTANDER_WEB`, `V_NODE_IOT_SIM`, and `W_NODE_HELMET_SIM`.
-   - Suppresses duplicate alerts within **150 meters** and **3 minutes** of an active incident—incrementing `corroborationCount`, merging `sources`, upgrading severity/triage if higher, emitting `incident_corroborated`, and preventing duplicate ambulance dispatch.
-4. **Capability-Aware MoHFW Trauma Routing & Zero-Bed Auto-Rerouting:**
-   - Models `Hospital` capabilities (`traumaLevel` `1`–`3`, `hasCT`, `hasNeuro`, `pmRahatEmpaneled`).
-   - High-acuity crashes (`CRITICAL`, `pMais3Plus >= 20`, or `Head Trauma`) **bypass closer Level III stabilization clinics** and route to the nearest **Level I / II** hospital with ICU beds (`routingReason` displayed on Paramedic & Hospital screens).
-   - Dropping an assigned hospital's ICU beds to `0` triggers `hospital_reassigned` to automatically re-route active units to the next nearest ICU-ready trauma center (with a Level I diversion fallback and `capacityWarning: true` if all hospitals hit `0` beds).
-5. **OSRM Road-Snapped Navigation & Offline-First Rural Fallbacks (`/ambulance`, `/victim`):**
-   - Snaps ambulance routes to real OpenStreetMap road geometry via public OSRM (`routing.openstreetmap.de`) with automatic straight-line fallback when offline.
-   - Auto-syncs nearby OpenStreetMap hospitals around your running location (`Nominatim` / `Overpass` with 4s `AbortController` timeout, rounded-coordinate cache, and silent `seedData.js` fallback).
-   - Queues offline SOS payloads in `localStorage` for automatic retry on reconnect and provides a pre-filled **`sms:112`** Rural SMS Fallback link.
-6. **Deterministic ACS 2021 Triage, ISO 17840 Rescue Sheet & Good Samaritan Shield (`/ambulance`, `/victim`):**
-   - **Non-LLM Deterministic ACS 2021 Field Triage Engine:** RED Criteria toggles (`Motor GCS < 6`, `SpO2 < 90%`, `RR < 10 or > 29`, `SBP < 90 mmHg`, `Major Hemorrhage`) elevate priority to **RED TRAUMA** and surface the **MoHFW Trauma Action Checklist**.
-   - **ISO 17840 Vehicle Rescue Sheet** for `EV`/`CNG` vehicles (HV cut-off loop warnings, thermal runaway perimeter, undeployed airbag zones).
-   - **Rah-Veer / Good Samaritan Shield (Motor Vehicles Act Sec. 134A)** in Bystander mode with instant countdown-free dispatch and critical first-aid reminders.
-7. **ABDM HL7 FHIR R4 Handover, PM-RAHAT & Live PoC Telemetry (`/hospital`):**
-   - Live dual **NHAI 10-minute scene SLA** and **60-minute Golden Hour** countdowns.
-   - **PM-RAHAT Cashless Pre-Auth (₹1.5 Lakh / 7 Days)** + `e-DAR / CCTNS Packet Ready` verification (`PATCH /api/incidents/:id/preauth`).
-   - Copyable **ABDM HL7 FHIR R4 (`ndhm.in#6.5.0`)** JSON modal (`Patient`, `Encounter`, `Observation` with LOINC/SNOMED codes including $\Delta v$, ASI, $HIC_{15}$, rotational acceleration, and occupant count).
-   - **Live PoC Telemetry** header badge showing measured server dispatch latency (`ms`), deduplicated alerts suppressed, and routing mode.
+</div>
 
 ---
 
-## System Architecture
+## Contents
+
+1. [Problem Statement & Protected Road Users](#1-problem-statement--protected-road-users)
+2. [Solution Overview & 3 Role Views](#2-solution-overview--3-role-views)
+3. [Live Application Screenshots](#3-live-application-screenshots)
+4. [Core Implemented Features (Phase-1 Software PoC)](#4-core-implemented-features-phase-1-software-poc)
+5. [System Architecture & Tech Stack](#5-system-architecture--tech-stack)
+6. [REST API & Socket.io Reference](#6-rest-api--socketio-reference)
+7. [Verified Smoke Test & Measured KPI Benchmarks](#7-verified-smoke-test--measured-kpi-benchmarks)
+8. [Honest Limitations & Failure Modes](#8-honest-limitations--failure-modes)
+9. [Real-World Deployment & Phase-2 Hardware Roadmap](#9-real-world-deployment--phase-2-hardware-roadmap)
+10. [Repository Structure](#10-repository-structure)
+11. [Local Setup, Deployment & Smoke Tests](#11-local-setup-deployment--smoke-tests)
+12. [Credits & Attributions](#12-credits--attributions)
+
+---
+
+## 1. Problem Statement & Protected Road Users
+
+India's road trauma response breaks down in the first minutes after impact—especially outside urban cores and along cellular dead zones. **Rescue Life** connects crash victims, Good Samaritan bystanders, ambulance paramedics, and hospital trauma centers in real time to compress detection, capability-matched dispatch, and hospital preparation into the **NHAI 10-minute scene SLA** and **60-minute Golden Hour**.
+
+| Road-Safety Indicator (MoRTH 2025 / NHAI) | National Reality | How Rescue Life Addresses It |
+| --- | --- | --- |
+| **Annual Road Fatalities** | **1,84,769** deaths (**36.7** per 100 accidents) | Sub-second automated dispatch + pre-arrival hospital readiness |
+| **Rural Fatality Share** | **71.5%** of fatalities occur in rural corridors | Offline `localStorage` queue + pre-filled `sms:112` fallback |
+| **Highway Dead Zones** | **424** NHAI highway cellular dead zones | Offline SMS fallback (Phase 1) + 865–868 MHz LoRa relay (Phase 2) |
+| **Hospital Mismatch** | Nearest clinics often lack CT/Neuro/ICU capacity | Capability-aware MoHFW Level I–III routing + zero-bed auto-reroute |
+
+### Primary Protected Road Users
+- **Two-Wheeler Riders & Pillion Passengers:** High rotational traumatic brain injury (`rotationalAccelRadS2`), `HIC15` severity modeling, pillion occupancy tracking (`occupantCount: 1 | 2`), and helmet-safety guidance.
+- **Four-Wheeler Occupants (ICE / EV / CNG):** Restraint status, EN 1317 ASI, $\Delta v$, PDOF, and **ISO 17840** extrication/EV thermal runaway rescue sheets.
+- **Rural & Highway Crash Victims:** Instant **Motor Vehicles Act Sec. 134A** bystander reporting and dead-zone SMS fallback.
+
+---
+
+## 2. Solution Overview & 3 Role Views
+
+Rescue Life runs as a unified responsive web app with three side-by-side role routes so judges and dispatchers can observe the full end-to-end trauma loop live:
+
+| Route | Role | Key Capabilities |
+| --- | --- | --- |
+| `/` | **Command Hub** | Live fleet/bed pulse, location status, and one-click tab launchers for all 3 views |
+| `/victim` | **Victim / Bystander App** | Medical ID cache, 3-gate false-alarm filter test, `DeviceMotionEvent` trigger, Bystander Sec. 134A mode, offline `sms:112` fallback, live ETA & map |
+| `/ambulance` | **Paramedic Console** | Auto-lock on dispatch, OSRM road-snapped 1s GPS simulation, biomechanics strip, ISO 17840 rescue sheet, deterministic ACS 2021 triage |
+| `/hospital` | **Hospital Trauma Command** | Full-screen dark Leaflet map, flashing alerts, NHAI 10m SLA & 60m Golden Hour timers, PM-RAHAT pre-auth, ABDM FHIR R4 modal, live ICU/blood controls |
+
+---
+
+## 3. Live Application Screenshots
+
+| Landing Hub (`/`) | Hospital Command & Live Alerts (`/hospital`) |
+| :---: | :---: |
+| ![Landing Command Hub](docs/screenshots/01-landing-command-hub.jpg) | ![Hospital Command Alerts](docs/screenshots/06-hospital-command-alerts.jpg) |
+
+| Victim SOS — Offline SMS & Nearest Hospitals (`/victim`) | Victim SOS — Vehicle Profile & 3-Gate Filter (`/victim`) |
+| :---: | :---: |
+| ![Victim Offline & Medical ID](docs/screenshots/02-victim-offline-medical-id.jpg) | ![Victim Vehicle Profile & Filter](docs/screenshots/03-victim-vehicle-filter.jpg) |
+
+| Paramedic Dispatch & Biomechanics (`/ambulance`) | Paramedic ACS 2021 Triage & Route Map (`/ambulance`) |
+| :---: | :---: |
+| ![Paramedic Dispatch Telemetry](docs/screenshots/04-paramedic-dispatch-telemetry.jpg) | ![Paramedic ACS 2021 Triage](docs/screenshots/05-paramedic-acs2021-triage-map.jpg) |
+
+<div align="center">
+
+**Hospital Capacity, Trauma Capabilities & Blood Bank Controls (`/hospital`)**
+
+![Hospital Capacity Controls](docs/screenshots/07-hospital-capacity-controls.jpg)
+
+</div>
+
+---
+
+## 4. Core Implemented Features (Phase-1 Software PoC)
+
+### Detection, Filtering & Multi-Source Intake
+- **3-Gate False-Alarm Physics Proof (`/victim`):** *Simulate Pothole / Phone Drop (Test Filter)* demonstrates how a `31.0 g` peak shock with `8 ms` impact duration (`< 40 ms` deformation gate), `2.4 km/h` 250 ms $\Delta v$, and `0.31` EN 1317 ASI (`Class A`) is **rejected locally with no SOS dispatched**.
+- **Crashworthiness & Two-Wheeler Pillion Biomechanics:** Transmits propulsion (`ICE`, `EV`, `CNG`, `TWO_WHEELER`), restraint status (`restraintUsed`), `occupantCount` (`1` or `2` with **Pillion Rider Present**), $\Delta v$, EN 1317 `asi` + `asiGrade`, `pdof`, `evThermalAlert`, URGENCY `pMais3Plus`, `hic15` (`740` unhelmeted vs. `310` helmeted 2W), and `rotationalAccelRadS2` (`13,800 rad/s²` rotational TBI warning).
+- **Spatial-Temporal Duplicate Incident Deduplication (`POST /api/sos/trigger`):** Accepts `SMARTPHONE_SENSOR`, `BYSTANDER_WEB`, `V_NODE_IOT_SIM`, and `W_NODE_HELMET_SIM`. Alerts within **150 m** and **3 minutes** of an active incident suppress duplicate dispatch, increment `corroborationCount`, merge `sources` & severity/triage upgrades, and emit `incident_corroborated`.
+
+### Routing, Clinical Triage & Hospital Handover
+- **Capability-Aware MoHFW Trauma Routing:** Models `traumaLevel` (`1`–`3`), `hasCT`, `hasNeuro`, and `pmRahatEmpaneled`. High-acuity crashes (`CRITICAL`, `pMais3Plus >= 20`, or `Head Trauma`) **bypass closer Level III clinics** (`Shibpur Urban Stabilization Clinic`) and route to the nearest **Level I / II** trauma center (`Howrah District Hospital`).
+- **Zero-Bed Dynamic Hospital Reassignment:** Dropping a hospital's ICU beds to `0` automatically reassigns active incidents to the next nearest ICU-ready center via `hospital_reassigned` (with a graceful Level I diversion fallback and `capacityWarning: true` if all hospitals hit `0` beds).
+- **OSRM Road-Snapped Navigation & Dynamic Hospital Sync:** Uses public OSRM (`routing.openstreetmap.de`) with straight-line fallback, plus OpenStreetMap `Nominatim` / `Overpass` nearby-hospital sync (4s `AbortController` timeout, `RescueLife-IITM-Hackathon/1.0` User-Agent, rounded-coordinate cache, and `seedData.js` fallback).
+- **Deterministic ACS 2021 Triage + ISO 17840 Rescue Sheet (`/ambulance`):** Explicit non-LLM clinical rule toggles (`Motor GCS < 6`, `SpO2 < 90%`, `RR < 10 or > 29`, `SBP < 90 mmHg`, `Major Hemorrhage`) escalate priority to **RED TRAUMA** and surface the **MoHFW Trauma Action Checklist** alongside collapsible **EV/CNG ISO 17840** rescue instructions.
+- **Rah-Veer Good Samaritan Shield & Offline SMS (`/victim`):** Countdown-free Bystander reporting with **Motor Vehicles Act Sec. 134A** legal protection + first-aid tips, plus offline `localStorage` queue auto-retry and pre-filled `[RESCUE LIFE SOS]` `sms:112` fallback.
+- **ABDM HL7 FHIR R4, PM-RAHAT & NHAI SLA (`/hospital`):** Live dual **NHAI 10m SLA** and **60m Golden Hour** timers, **PM-RAHAT Cashless Pre-Auth (₹1.5 Lakh / 7 Days)** + `e-DAR / CCTNS` toggle, **Live PoC Telemetry** header badge (`ms` latency, dedup count, routing mode), and copyable **ABDM FHIR R4 (`ndhm.in#6.5.0`)** JSON modal (`Rescue Life EMS`).
+
+---
+
+## 5. System Architecture & Tech Stack
 
 ```mermaid
 flowchart LR
@@ -70,70 +126,158 @@ flowchart LR
   API -->|"Socket Events"| H
 ```
 
----
-
-## Honest Limitations & Failure Modes
-
-1. **Indoor / Tunnel GPS Drift:** Browser `navigator.geolocation` can drift by 50–300 m indoors or in underpasses; the demo therefore supports selectable corridor coordinates alongside live GPS, and Phase-2 relies on dedicated external L1/L5 NavIC+GPS hardware.
-2. **Android OEM Background Killing:** Aggressive battery managers on standalone mobile web/PWA apps can suspend background `DeviceMotionEvent` listeners; production in-vehicle protection requires dedicated always-powered hardware (V-Node / W-Node).
-3. **Rural Cellular Dead Zones:** Browser HTTP requests fail in zero-signal highway stretches. Phase-1 mitigates this with local `localStorage` queuing + auto-retry and a pre-filled `sms:112` URI; Phase-2 bridges dead zones via 865–868 MHz LoRa relay.
-4. **Public OSRM / Overpass Rate Limits:** Public OpenStreetMap routing and Overpass endpoints may throttle (`429`/`504`) under heavy load. Rescue Life mitigates this with a 4-second `AbortController` timeout, in-memory coordinate caching, straight-line route fallback, and `seedData.js` hospital fallback.
-5. **Simulated Institutional Feeds:** Hospital ICU bed counts, blood bank stock, `e-DAR / CCTNS` packet verification, `PM-RAHAT` TMS 2.0 pre-auth approval, and `ABDM` FHIR R4 handover are simulated PoC workflows pending state health authority / NHA / NIC sandbox credentials.
+### Tech Stack
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 18, Vite 6, Tailwind CSS 3, React Router 6, `lucide-react`, `socket.io-client` |
+| **Maps & Routing** | Leaflet (`react-leaflet`), OpenStreetMap Tiles, OSRM (`routing.openstreetmap.de`), Nominatim & Overpass API |
+| **Backend** | Node.js, Express 4, Socket.io 4, Mongoose 8 (`2dsphere` geospatial indexes + automatic in-memory fallback) |
+| **Deployment** | Vercel (`frontend/vercel.json` SPA rewrites) + Render (`GET /api/health`, `FRONTEND_URL` CORS) |
 
 ---
 
-## Real-World Deployment & Phase-2 Hardware Roadmap
+## 6. REST API & Socket.io Reference
+
+### REST API Endpoints
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Deployment health check (`{ status: "ok", store, timestamp }`) |
+| `GET` | `/api/seed` | Seeds 5 Howrah/Kolkata hospitals (`Level I–III`) and 5 ambulances |
+| `POST` | `/api/demo/reset` | Clears active incidents and restores seed fleet & hospital beds |
+| `GET` | `/api/state` | Returns hospitals, ambulances, active incidents, and active region center |
+| `POST` | `/api/sos/trigger` | Runs 150m/3m deduplication, dispatches nearest unit & capable hospital |
+| `POST` | `/api/hospitals/sync-nearby` | Loads nearby OpenStreetMap hospitals around `[lng, lat]` with silent fallback |
+| `PATCH` | `/api/hospitals/:id/beds` | Updates ICU beds / blood stock; auto-reassigns active cases if ICU hits `0` |
+| `PATCH` | `/api/incidents/:id/triage` | Updates ACS 2021 triage notes & severity |
+| `PATCH` | `/api/incidents/:id/preauth` | Toggles PM-RAHAT cashless pre-authorization verification |
+| `PATCH` | `/api/incidents/:id/status` | Transitions `PICKED_UP` / `DELIVERED` and frees unit to `AVAILABLE` |
+
+### Socket.io Real-Time Events
+| Event | Direction | Summary |
+| --- | --- | --- |
+| `new_emergency` | Server → Clients | Dispatched incident, unit, hospital, `routingReason`, `dispatchLatencyMs`, ETAs |
+| `incident_corroborated` | Server → Clients | Duplicate SOS suppressed; merged `corroborationCount` & `sources` |
+| `ambulance_location_update` | Paramedic → Server → Clients | 1-second `{ ambulanceId, incidentId, lat, lng, etaSeconds, phase }` |
+| `triage_updated` | Server → Clients | Updated ACS 2021 triage notes, severity, or PM-RAHAT pre-auth |
+| `hospital_updated` | Server → Clients | Live ICU bed & blood bank stock updates |
+| `hospital_reassigned` | Server → Clients | Automatic zero-bed re-routing (`oldHospitalName` → `newHospital`) |
+| `incident_status_updated` | Server → Clients | `PICKED_UP` / `DELIVERED` transition and unit release |
+| `hospitals_synced` / `demo_reset` | Server → Clients | Grid sync or full demo reset state broadcast |
+
+---
+
+## 7. Verified Smoke Test & Measured KPI Benchmarks
+
+Running `npm run test:smoke` executes 7 automated end-to-end checks against the live backend (`mode=mongo` with MongoDB Atlas, or automatic `mode=memory` offline):
+
+```text
+=== Rescue Life Measured KPI Summary Table ===
+┌─────────┬─────────────────────────────────────────┬───────────────────────────────────────┬────────┐
+│ (index) │ Metric                                  │ MeasuredValue                         │ Status │
+├─────────┼─────────────────────────────────────────┼───────────────────────────────────────┼────────┤
+│ 0       │ 'Storage Backend Mode'                  │ 'mongo'                               │ 'PASS' │
+│ 1       │ 'EV Crash Server Dispatch Latency'      │ '239 ms'                              │ 'PASS' │
+│ 2       │ '2W Pillion Crash Dispatch Latency'     │ '282 ms'                              │ 'PASS' │
+│ 3       │ 'Duplicate SOS Suppression (150m / 3m)' │ '2 sources -> 1 ambulance'            │ 'PASS' │
+│ 4       │ 'MoHFW Level I Bypass Routing'          │ 'Bypassed Level III -> Level I'       │ 'PASS' │
+│ 5       │ 'Zero-Bed Dynamic Reassignment'         │ 'Auto-rerouted on 0 ICU beds'         │ 'PASS' │
+│ 6       │ '2W Pillion & HIC15 / Rotational TBI'   │ 'HIC15=740, 13800 rad/s2, 2 occ'      │ 'PASS' │
+│ 7       │ 'Invalid Input Validation (400)'        │ 'Bad coords & negative beds rejected' │ 'PASS' │
+└─────────┴─────────────────────────────────────────┴───────────────────────────────────────┴────────┘
+[SmokeTest] ALL CHECKS PASSED
+```
+
+---
+
+## 8. Honest Limitations & Failure Modes
+
+1. **Indoor / Tunnel GPS Drift:** Browser `navigator.geolocation` can drift by 50–300 m indoors or in underpasses; the PoC supports selectable corridor points alongside live GPS, while Phase-2 uses dedicated external L1/L5 NavIC+GPS hardware.
+2. **Android OEM Background Killing:** Aggressive battery savers on standalone mobile browsers/PWAs can suspend background `DeviceMotionEvent` listeners; continuous in-vehicle protection requires always-powered edge hardware.
+3. **Rural Cellular Dead Zones:** Browser HTTP calls fail in zero-signal highway stretches. Phase 1 mitigates this via local `localStorage` queuing + auto-retry and a pre-filled `sms:112` URI; Phase 2 bridges dead zones over 865–868 MHz LoRa relay.
+4. **Public OSRM / Overpass Rate Limits:** Public OpenStreetMap endpoints may throttle (`429`/`504`) under heavy traffic. Rescue Life mitigates this via a 4-second `AbortController` timeout, rounded-coordinate caching, straight-line route fallback, and `seedData.js` hospital fallback.
+5. **Simulated Institutional Feeds:** Hospital ICU beds, blood stock, `e-DAR / CCTNS` verification, `PM-RAHAT` TMS 2.0 pre-auth, and `ABDM` FHIR R4 handover are simulated PoC workflows pending institutional NIC/NHA sandbox API access.
+
+---
+
+## 9. Real-World Deployment & Phase-2 Hardware Roadmap
 
 ### Who Operates Rescue Life Post-Pilot
-- **108 / 112 State EMS Dispatch Centers:** Monitor multi-source corroborated crash alerts and fleet movement on the command map.
-- **NHAI Highway Patrol & Corridor Concessionaires:** Track 10-minute SLA compliance and dispatch nearest empanelled ambulances across dead-zone corridors.
-- **Empanelled MoHFW Trauma Centers (Level I–III):** Manage live ICU/blood capacity, prepare trauma bays from incoming biomechanics & ACS 2021 triage, and execute PM-RAHAT cashless pre-authorization + ABDM FHIR R4 admission.
+- **108 / 112 State EMS Dispatch Centers:** Monitor corroborated crash alerts, deduplicate bystander/sensor noise, and track unit ETAs.
+- **NHAI Highway Patrol & Corridor Concessionaires:** Track 10-minute SLA compliance and coordinate responses across dead-zone corridors.
+- **Empanelled MoHFW Trauma Centers (Level I–III):** Manage live ICU/blood availability, prepare trauma bays from biomechanics + ACS 2021 triage, and process PM-RAHAT pre-auth + ABDM FHIR R4 admissions.
 
 ### Phase-2 Hardware Integration (Dual-Node Edge Architecture)
 - **V-Node (In-Vehicle Pod) + External Clip-On W-Node (Two-Wheeler Helmet Pod):**
   - **MCU & Crash IMU:** **ESP32-S3** + **ST LSM6DSV320X** dual-range IMU (`±16g` precision + `±320g` high-g core) executing the 3-gate physics filter locally on-device.
-  - **Telemetry & NavIC Positioning:** **Quectel EC200U-CN** (4G LTE Cat-1 + SMS fallback) + **Quectel L89HA** multi-constellation **NavIC + GPS** module.
+  - **Telemetry & NavIC Positioning:** **Quectel EC200U-CN** (4G LTE Cat-1 + SMS fallback) + **Quectel L89HA** multi-constellation **NavIC + GPS** receiver.
   - **Dead-Zone Mesh:** **India WPC-compliant 865–868 MHz SX1262 LoRa** hop relay across **424 NHAI highway dead zones**.
   - **Estimated BOM:** ~**₹6,931** single-unit MVP prototype / ~**₹3,292** at production scale.
-  - **Privacy by Design (DPDP Act 2023):** Continuous accelerometer waveforms stay strictly in an on-device circular buffer; zero driving telemetry is transmitted unless a crash passes all 3 physics gates.
+  - **Privacy by Design (DPDP Act 2023):** Continuous accelerometer waveforms remain strictly in an on-device circular buffer; zero driving telemetry is transmitted unless a crash passes all 3 physics gates.
 
 ---
 
-## Local, Deployment & Smoke Test Setup
+## 10. Repository Structure
 
-### 1. Environment Variables
-- `backend/.env` (from `backend/.env.example`):
-  ```env
-  PORT=5000
-  MONGO_URI=mongodb://127.0.0.1:27017/goldenhour
-  FRONTEND_URL=http://localhost:5173
-  ```
-  *(Set `FRONTEND_URL` to a comma-separated list of deployed Vercel origins in production on Render, or leave unset for `*` fallback. Health check: `GET /api/health`.)*
-- `frontend/.env` (from `frontend/.env.example`):
-  ```env
-  VITE_API_URL=http://localhost:5000
-  VITE_SOCKET_URL=http://localhost:5000
-  ```
-
-### 2. Install & Run Locally
-```powershell
-npm run install:all
-npm run dev
-```
-Open all 3 role views side-by-side:
-- **Landing & Role Switcher:** `http://localhost:5173/`
-- **Victim / Bystander:** `http://localhost:5173/victim`
-- **Paramedic:** `http://localhost:5173/ambulance`
-- **Hospital Command:** `http://localhost:5173/hospital`
-
-### 3. Run Automated Smoke Test & KPI Benchmark
-```powershell
-npm run test:smoke
+```text
+c:\Road
+├── package.json                          # Monorepo scripts (install:all, dev, build, test:smoke)
+├── docs/screenshots/                     # Live application screenshots (01..07)
+├── backend/
+│   ├── .env.example                      # PORT, MONGO_URI, FRONTEND_URL
+│   └── src/
+│       ├── server.js                     # Express + Socket.io server & CORS config
+│       ├── models/                       # Ambulance.js, Hospital.js, Incident.js (2dsphere)
+│       ├── routes/api.js                 # REST API & Socket.io emitters
+│       ├── services/dataStore.js         # Deduplication, MoHFW routing, Mongo/memory store
+│       ├── seed/                         # seedData.js & runSeed.js
+│       ├── scripts/smokeTest.js          # 7-step automated KPI smoke test
+│       └── utils/                        # geo.js & overpass.js
+└── frontend/
+    ├── .env.example                      # VITE_API_URL, VITE_SOCKET_URL
+    ├── vercel.json                       # SPA fallback rewrites for Vercel
+    ├── index.html                        # Rescue Life title, favicon & meta description
+    └── src/
+        ├── App.jsx, main.jsx, index.css
+        ├── hooks/useGoldenHourSocket.js  # Centralized Socket.io sync & cleanup
+        ├── lib/                          # api.js, geo.js (OSRM), socket.js, sound.js
+        ├── components/                   # LiveMap, Navbar, BystanderForm, CountdownOverlay,
+        │                                 # TriagePanel, Iso17840RescueSheet, VehicleTelemetryStrip,
+        │                                 # HospitalCapacityCard, FhirBundleModal, MapMarkers
+        └── pages/                        # LandingPage, VictimPage, AmbulancePage, HospitalPage
 ```
 
 ---
 
-## Credits & Attributions
+## 11. Local Setup, Deployment & Smoke Tests
+
+### Local Development
+1. **Configure environment files:**
+   ```powershell
+   copy backend\.env.example backend\.env
+   copy frontend\.env.example frontend\.env
+   ```
+   *(Update `MONGO_URI` in `backend/.env` for MongoDB Atlas; if offline/unreachable, the backend falls back automatically to its seeded in-memory store.)*
+2. **Install dependencies & start both servers (`:5000` API + `:5173` Web):**
+   ```powershell
+   npm run install:all
+   npm run dev
+   ```
+3. **Run the automated smoke test & KPI benchmark:**
+   ```powershell
+   npm run test:smoke
+   ```
+4. **Build frontend for production:**
+   ```powershell
+   npm run build
+   ```
+
+### Production Deployment (Vercel + Render)
+- **Backend (Render):** Root directory `backend`, build `npm install`, start `npm start`, set `MONGO_URI`, `FRONTEND_URL=https://<your-app>.vercel.app`, health check `/api/health`.
+- **Frontend (Vercel):** Root directory `frontend`, build `npm run build`, output `dist`, set `VITE_API_URL` and `VITE_SOCKET_URL` to your Render URL (`frontend/vercel.json` handles direct route refreshes).
+
+---
+
+## 12. Credits & Attributions
 
 - **Maps & Geospatial Routing:** OpenStreetMap contributors, Leaflet (`react-leaflet`), OSRM (`routing.openstreetmap.de`), Nominatim, and Overpass API.
 - **Road Safety Data & Policy Frameworks:** MoRTH Road Accidents in India statistics, CoERS (IIT Madras), NHAI 10-minute SLA, PM-RAHAT / e-DAR frameworks, and Motor Vehicles Act Sec. 134A.
