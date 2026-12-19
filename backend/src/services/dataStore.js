@@ -389,6 +389,37 @@ function normalizeTelemetry(raw = {}, severity = 'CRITICAL') {
       ? Math.max(0, Math.min(100, Math.round(Number(raw.pMais3Plus))))
       : computePMais3Plus({ deltaV, restraintUsed, rolloverDetected, pdof });
 
+  const defaultHic15 =
+    propulsionType === 'TWO_WHEELER'
+      ? restraintUsed
+        ? 310
+        : 740
+      : restraintUsed
+      ? 240
+      : 520;
+  const hic15 =
+    raw.hic15 !== undefined && Number.isFinite(Number(raw.hic15))
+      ? Math.max(0, Math.round(Number(raw.hic15)))
+      : defaultHic15;
+
+  const defaultRotAccel =
+    propulsionType === 'TWO_WHEELER'
+      ? restraintUsed
+        ? 4200
+        : 13800
+      : restraintUsed
+      ? 2800
+      : 6900;
+  const rotationalAccelRadS2 =
+    raw.rotationalAccelRadS2 !== undefined && Number.isFinite(Number(raw.rotationalAccelRadS2))
+      ? Math.max(0, Math.round(Number(raw.rotationalAccelRadS2)))
+      : defaultRotAccel;
+
+  const occupantCount =
+    raw.occupantCount !== undefined && Number.isFinite(Number(raw.occupantCount))
+      ? Math.max(1, Math.min(6, Math.round(Number(raw.occupantCount))))
+      : 1;
+
   return {
     deltaV,
     asi,
@@ -399,6 +430,9 @@ function normalizeTelemetry(raw = {}, severity = 'CRITICAL') {
     propulsionType,
     evThermalAlert,
     pMais3Plus,
+    hic15,
+    rotationalAccelRadS2,
+    occupantCount,
   };
 }
 
@@ -477,6 +511,68 @@ function selectCapableHospital(
   };
 }
 
+const DEDUP_RADIUS_METERS = 150;
+const DEDUP_WINDOW_MS = 3 * 60 * 1000;
+const SEVERITY_RANK = { LOW: 1, MODERATE: 2, CRITICAL: 3 };
+const ALLOWED_INTAKE_SOURCES = [
+  'SMARTPHONE_SENSOR',
+  'BYSTANDER_WEB',
+  'V_NODE_IOT_SIM',
+  'W_NODE_HELMET_SIM',
+];
+
+function findDuplicateActiveIncident(activeIncidents, coordinates, nowMs) {
+  for (const inc of activeIncidents) {
+    const coords = inc?.location?.coordinates;
+    if (!Array.isArray(coords) || coords.length !== 2) continue;
+    const createdMs = new Date(inc.createdAt || nowMs).getTime();
+    if (nowMs - createdMs > DEDUP_WINDOW_MS) continue;
+    const dist = haversineDistanceMeters(coords, coordinates);
+    if (dist <= DEDUP_RADIUS_METERS) {
+      return inc;
+    }
+  }
+  return null;
+}
+
+function mergeCorroboratedFields(existing, { severity, cleanNotes, intakeSource, telemetry }) {
+  existing.corroborationCount = (existing.corroborationCount || 1) + 1;
+  const currentSources = Array.isArray(existing.sources) && existing.sources.length > 0
+    ? existing.sources
+    : [existing.intakeSource || 'SMARTPHONE_SENSOR'];
+  if (!currentSources.includes(intakeSource)) {
+    existing.sources = [...currentSources, intakeSource];
+  } else {
+    existing.sources = currentSources;
+  }
+
+  if ((SEVERITY_RANK[severity] || 0) > (SEVERITY_RANK[existing.severity] || 0)) {
+    existing.severity = severity;
+  }
+
+  if (cleanNotes.length > 0) {
+    existing.triageNotes = [...new Set([...(existing.triageNotes || []), ...cleanNotes])];
+  }
+
+  if (telemetry && existing.telemetry) {
+    if ((telemetry.pMais3Plus || 0) > (existing.telemetry.pMais3Plus || 0)) {
+      existing.telemetry.pMais3Plus = telemetry.pMais3Plus;
+    }
+    if ((telemetry.hic15 || 0) > (existing.telemetry.hic15 || 0)) {
+      existing.telemetry.hic15 = telemetry.hic15;
+    }
+    if ((telemetry.rotationalAccelRadS2 || 0) > (existing.telemetry.rotationalAccelRadS2 || 0)) {
+      existing.telemetry.rotationalAccelRadS2 = telemetry.rotationalAccelRadS2;
+    }
+    if ((telemetry.occupantCount || 1) > (existing.telemetry.occupantCount || 1)) {
+      existing.telemetry.occupantCount = telemetry.occupantCount;
+    }
+    if (telemetry.evThermalAlert) {
+      existing.telemetry.evThermalAlert = true;
+    }
+  }
+}
+
 export async function createSosIncident({
   victimName,
   bloodGroup,
@@ -485,9 +581,12 @@ export async function createSosIncident({
   severity = 'CRITICAL',
   triageNotes = [],
   reportedBy = 'SELF',
+  intakeSource,
   bystanderNote = '',
   telemetry = {},
+  triggeredAt = null,
 }) {
+  const startServerMs = Date.now();
   const allowedSeverities = ['LOW', 'MODERATE', 'CRITICAL'];
   if (!allowedSeverities.includes(severity)) {
     return {
@@ -497,6 +596,12 @@ export async function createSosIncident({
   }
 
   const normalizedReportedBy = reportedBy === 'BYSTANDER' ? 'BYSTANDER' : 'SELF';
+  const normalizedIntakeSource = ALLOWED_INTAKE_SOURCES.includes(intakeSource)
+    ? intakeSource
+    : normalizedReportedBy === 'BYSTANDER'
+    ? 'BYSTANDER_WEB'
+    : 'SMARTPHONE_SENSOR';
+
   const cleanNote = String(bystanderNote || '').trim();
   const cleanNotes = Array.isArray(triageNotes)
     ? [...new Set(triageNotes.map((t) => String(t).trim()).filter(Boolean))]
@@ -507,7 +612,36 @@ export async function createSosIncident({
     normalizedTelemetry.pMais3Plus >= 20 ||
     cleanNotes.some((t) => t === 'Head Trauma' || t === 'Motor GCS < 6');
 
+  const parsedTrigger = triggeredAt ? new Date(triggeredAt) : null;
+  const triggeredDate =
+    parsedTrigger && Number.isFinite(parsedTrigger.getTime())
+      ? parsedTrigger
+      : new Date(startServerMs);
+
+  const computeLatencyMs = (dispatchedDate) => {
+    const raw = dispatchedDate.getTime() - triggeredDate.getTime();
+    if (raw >= 1 && raw <= 30000) return Math.round(raw);
+    return Math.max(1, dispatchedDate.getTime() - startServerMs);
+  };
+
   if (storageMode === 'memory') {
+    const activeIncidents = memoryStore.incidents.filter(
+      (i) => i.status === 'ACTIVE' || i.status === 'PICKED_UP'
+    );
+    const duplicate = findDuplicateActiveIncident(activeIncidents, coordinates, startServerMs);
+    if (duplicate) {
+      mergeCorroboratedFields(duplicate, {
+        severity,
+        cleanNotes,
+        intakeSource: normalizedIntakeSource,
+        telemetry: normalizedTelemetry,
+      });
+      return {
+        deduplicated: true,
+        incident: populateMemoryIncident(duplicate),
+      };
+    }
+
     const availableAmbs = memoryStore.ambulances.filter((a) => a.status === 'AVAILABLE');
     const nearestAmb = findNearestByHaversine(availableAmbs, coordinates);
     if (!nearestAmb) {
@@ -520,6 +654,8 @@ export async function createSosIncident({
     }
 
     nearestAmb.item.status = 'EN_ROUTE';
+    const dispatchedDate = new Date();
+    const dispatchLatencyMs = computeLatencyMs(dispatchedDate);
 
     const incidentRecord = {
       _id: makeObjectIdString(),
@@ -530,6 +666,9 @@ export async function createSosIncident({
       severity,
       triageNotes: cleanNotes,
       reportedBy: normalizedReportedBy,
+      intakeSource: normalizedIntakeSource,
+      corroborationCount: 1,
+      sources: [normalizedIntakeSource],
       bystanderNote: cleanNote,
       telemetry: normalizedTelemetry,
       routingReason: match.routingReason,
@@ -538,19 +677,49 @@ export async function createSosIncident({
       assignedAmbulance: nearestAmb.item._id,
       targetHospital: match.hospital._id,
       status: 'ACTIVE',
-      createdAt: new Date().toISOString(),
+      triggeredAt: triggeredDate.toISOString(),
+      dispatchedAt: dispatchedDate.toISOString(),
+      dispatchLatencyMs,
+      createdAt: dispatchedDate.toISOString(),
     };
 
     memoryStore.incidents.unshift(incidentRecord);
 
     return {
+      deduplicated: false,
       incident: populateMemoryIncident(incidentRecord),
       ambulance: clone(nearestAmb.item),
       hospital: clone(match.hospital),
       capacityWarning: match.capacityWarning,
       routingReason: match.routingReason,
+      dispatchLatencyMs,
       etaToSceneSeconds: estimateEtaSeconds(nearestAmb.distanceMeters),
       etaToHospitalSeconds: estimateEtaSeconds(match.distanceMeters),
+    };
+  }
+
+  // Spatial-temporal duplicate detection in MongoDB mode
+  const activeIncidents = await Incident.find({
+    status: { $in: ['ACTIVE', 'PICKED_UP'] },
+    createdAt: { $gte: new Date(startServerMs - DEDUP_WINDOW_MS) },
+  });
+  const duplicate = findDuplicateActiveIncident(activeIncidents, coordinates, startServerMs);
+  if (duplicate) {
+    mergeCorroboratedFields(duplicate, {
+      severity,
+      cleanNotes,
+      intakeSource: normalizedIntakeSource,
+      telemetry: normalizedTelemetry,
+    });
+    duplicate.markModified('telemetry');
+    await duplicate.save();
+    const populatedDup = await Incident.findById(duplicate._id)
+      .populate('assignedAmbulance')
+      .populate('targetHospital')
+      .lean();
+    return {
+      deduplicated: true,
+      incident: populatedDup,
     };
   }
 
@@ -568,6 +737,9 @@ export async function createSosIncident({
   ambulance.status = 'EN_ROUTE';
   await ambulance.save();
 
+  const dispatchedDate = new Date();
+  const dispatchLatencyMs = computeLatencyMs(dispatchedDate);
+
   const created = await Incident.create({
     victimName,
     bloodGroup,
@@ -576,6 +748,9 @@ export async function createSosIncident({
     severity,
     triageNotes: cleanNotes,
     reportedBy: normalizedReportedBy,
+    intakeSource: normalizedIntakeSource,
+    corroborationCount: 1,
+    sources: [normalizedIntakeSource],
     bystanderNote: cleanNote,
     telemetry: normalizedTelemetry,
     routingReason: match.routingReason,
@@ -584,6 +759,10 @@ export async function createSosIncident({
     assignedAmbulance: ambulance._id,
     targetHospital: match.hospital._id,
     status: 'ACTIVE',
+    triggeredAt: triggeredDate,
+    dispatchedAt: dispatchedDate,
+    dispatchLatencyMs,
+    createdAt: dispatchedDate,
   });
 
   const populated = await Incident.findById(created._id)
@@ -597,11 +776,13 @@ export async function createSosIncident({
   );
 
   return {
+    deduplicated: false,
     incident: populated,
     ambulance: ambulance.toObject(),
     hospital: clone(match.hospital),
     capacityWarning: match.capacityWarning,
     routingReason: match.routingReason,
+    dispatchLatencyMs,
     etaToSceneSeconds: estimateEtaSeconds(ambulanceToSceneMeters),
     etaToHospitalSeconds: estimateEtaSeconds(match.distanceMeters),
   };

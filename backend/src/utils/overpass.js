@@ -1,10 +1,13 @@
 import { haversineDistanceMeters } from './geo.js';
 
+const USER_AGENT = 'GoldenHour-IITM-Hackathon/1.0';
 const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];
+
+const nearbyCache = new Map();
 
 const BLOOD_DEFAULTS = [
   { O_NEG: 8, O_POS: 16, A_POS: 12, B_POS: 14 },
@@ -23,7 +26,16 @@ const AMBULANCE_TEMPLATES = [
 ];
 
 function buildHospitalRecord(name, coords, idx) {
-  const traumaLevel = idx < 3 ? 1 : idx < 5 ? 2 : 3;
+  const lower = name.toLowerCase();
+  let traumaLevel = idx < 3 ? 1 : idx < 5 ? 2 : 3;
+  if (/(clinic|diagnostic|polyclinic|nursing home|dispensary|health centre|ward)/i.test(lower)) {
+    traumaLevel = 3;
+  } else if (/(medical college|trauma|superspeciality|apollo|fortis|aiims|sskm|neurosciences)/i.test(lower)) {
+    traumaLevel = 1;
+  } else if (/(sub-divisional|general|multispeciality)/i.test(lower)) {
+    traumaLevel = 2;
+  }
+
   return {
     name,
     location: {
@@ -44,7 +56,6 @@ async function fetchNominatimNearbyHospitals([lng, lat], radiusMeters, limit) {
   const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
   const lngDelta = radiusMeters / (111320 * cosLat);
 
-  // Nominatim viewbox format: left,top,right,bottom (minLng,maxLat,maxLng,minLat)
   const viewbox = [
     (lng - lngDelta).toFixed(5),
     (lat + latDelta).toFixed(5),
@@ -53,7 +64,7 @@ async function fetchNominatimNearbyHospitals([lng, lat], radiusMeters, limit) {
   ].join(',');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 4000);
 
   try {
     const url = `${NOMINATIM_SEARCH_URL}?format=jsonv2&q=hospital&bounded=1&viewbox=${viewbox}&limit=${Math.max(
@@ -61,12 +72,12 @@ async function fetchNominatimNearbyHospitals([lng, lat], radiusMeters, limit) {
       limit * 2
     )}`;
     const res = await fetch(url, {
-      headers: { 'User-Agent': 'GoldenHour-Emergency-App/1.0' },
+      headers: { 'User-Agent': USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timer);
 
-    if (!res.ok) return null;
+    if (res.status === 429 || res.status === 504 || !res.ok) return null;
     const rows = await res.json();
     if (!Array.isArray(rows) || rows.length === 0) return null;
 
@@ -102,17 +113,23 @@ async function fetchNominatimNearbyHospitals([lng, lat], radiusMeters, limit) {
 }
 
 /**
- * Fetches real nearby hospitals around [lng, lat] from OpenStreetMap (Nominatim primary,
- * Overpass secondary). Returns normalized hospital objects sorted nearest-first, or null.
+ * Fetches real nearby hospitals around [lng, lat] from OpenStreetMap (cached by rounded
+ * coordinates, 4s AbortController timeout, custom User-Agent, silent fallback on 429/504/offline).
  */
 export async function fetchOverpassNearbyHospitals([lng, lat], radiusMeters = 8000, limit = 8) {
+  const cacheKey = `${lng.toFixed(2)},${lat.toFixed(2)}:${radiusMeters}:${limit}`;
+  if (nearbyCache.has(cacheKey)) {
+    return nearbyCache.get(cacheKey);
+  }
+
   const nominatimResults = await fetchNominatimNearbyHospitals([lng, lat], radiusMeters, limit);
   if (nominatimResults && nominatimResults.length > 0) {
+    nearbyCache.set(cacheKey, nominatimResults);
     return nominatimResults;
   }
 
   const query = `
-    [out:json][timeout:6];
+    [out:json][timeout:10];
     (
       node["amenity"="hospital"](around:${radiusMeters},${lat},${lng});
       way["amenity"="hospital"](around:${radiusMeters},${lat},${lng});
@@ -122,21 +139,21 @@ export async function fetchOverpassNearbyHospitals([lng, lat], radiusMeters = 80
 
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 4000);
 
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'GoldenHour-Emergency-App/1.0',
+          'User-Agent': USER_AGENT,
         },
         body: `data=${encodeURIComponent(query)}`,
         signal: controller.signal,
       });
       clearTimeout(timer);
 
-      if (!res.ok) continue;
+      if (res.status === 429 || res.status === 504 || !res.ok) continue;
       const data = await res.json();
       const elements = Array.isArray(data?.elements) ? data.elements : [];
 
@@ -164,9 +181,11 @@ export async function fetchOverpassNearbyHospitals([lng, lat], radiusMeters = 80
 
       if (parsed.length > 0) {
         parsed.sort((a, b) => a.distanceMeters - b.distanceMeters);
-        return parsed
+        const result = parsed
           .slice(0, limit)
           .map((item, idx) => buildHospitalRecord(item.name, item.coords, idx));
+        nearbyCache.set(cacheKey, result);
+        return result;
       }
     } catch {
       clearTimeout(timer);
@@ -208,7 +227,10 @@ export async function detectRunningLocation() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      const res = await fetch(provider.url, { signal: controller.signal });
+      const res = await fetch(provider.url, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: controller.signal,
+      });
       clearTimeout(timer);
       if (!res.ok) continue;
       const data = await res.json();

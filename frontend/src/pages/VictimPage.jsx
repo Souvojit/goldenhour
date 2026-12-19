@@ -54,11 +54,20 @@ const VEHICLE_PROFILES = [
   { id: 'TWO_WHEELER', label: '2-Wheeler' },
 ];
 
+const INTAKE_SOURCES = [
+  { id: 'SMARTPHONE_SENSOR', label: 'Smartphone Sensor' },
+  { id: 'BYSTANDER_WEB', label: 'Bystander Report' },
+  { id: 'V_NODE_IOT_SIM', label: 'Simulated V-Node Pod' },
+];
+
 export default function VictimPage() {
   const [reportMode, setReportMode] = useState('SELF');
+  const [intakeSource, setIntakeSource] = useState('SMARTPHONE_SENSOR');
   const [propulsionType, setPropulsionType] = useState('ICE');
   const [restraintUsed, setRestraintUsed] = useState(true);
+  const [pillionPresent, setPillionPresent] = useState(false);
   const [filterProofVisible, setFilterProofVisible] = useState(false);
+  const [dedupNotice, setDedupNotice] = useState(null);
   const [medicalId, setMedicalId] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_MED_KEY);
@@ -199,9 +208,20 @@ export default function VictimPage() {
       setAmbulanceCoords(null);
       setLiveEtaSeconds(null);
       setReassignmentAlert(null);
+      setDedupNotice(null);
       setRoadRouteToScene([]);
       setRoadRouteToHospital([]);
       localStorage.removeItem(STORAGE_INCIDENT_KEY);
+    },
+    onIncidentCorroborated: (payload) => {
+      const updated = payload?.incident || payload;
+      if (incidentRef.current && updated?._id === incidentRef.current._id) {
+        setIncident(updated);
+        setDedupNotice({
+          count: updated.corroborationCount || 1,
+          sources: updated.sources || [],
+        });
+      }
     },
   });
 
@@ -243,6 +263,8 @@ export default function VictimPage() {
     const asi = severity === 'CRITICAL' ? 2.25 : 1.35;
     const asiGrade = severity === 'CRITICAL' ? 'Class C - Severe' : 'Class B - Moderate';
     const pdof = propulsionType === 'TWO_WHEELER' ? 'NEARSIDE_LATERAL' : 'FRONT';
+    const isTwoWheeler = propulsionType === 'TWO_WHEELER';
+    const occupantCount = isTwoWheeler && pillionPresent ? 2 : 1;
 
     const telemetry = {
       deltaV,
@@ -253,7 +275,14 @@ export default function VictimPage() {
       restraintUsed,
       propulsionType,
       evThermalAlert: propulsionType === 'EV' && deltaV >= 35,
+      hic15: isTwoWheeler ? (restraintUsed ? 310 : 740) : restraintUsed ? 240 : 520,
+      rotationalAccelRadS2: isTwoWheeler ? (restraintUsed ? 4200 : 13800) : restraintUsed ? 2800 : 6900,
+      occupantCount,
     };
+
+    const resolvedIntakeSource =
+      isBystander && intakeSource === 'SMARTPHONE_SENSOR' ? 'BYSTANDER_WEB' : intakeSource;
+    const triggeredAt = new Date().toISOString();
 
     if (isBystander) {
       return {
@@ -264,8 +293,10 @@ export default function VictimPage() {
         severity,
         triageNotes: bystanderTags,
         reportedBy: 'BYSTANDER',
+        intakeSource: resolvedIntakeSource,
         bystanderNote: bystanderNote.trim(),
         telemetry,
+        triggeredAt,
       };
     }
 
@@ -277,14 +308,18 @@ export default function VictimPage() {
       severity: 'CRITICAL',
       triageNotes: [],
       reportedBy: 'SELF',
+      intakeSource: resolvedIntakeSource,
       bystanderNote: '',
       telemetry,
+      triggeredAt,
     };
   }, [
     bystanderNote,
     bystanderTags,
     getActiveCrashCoords,
+    intakeSource,
     medicalId,
+    pillionPresent,
     propulsionType,
     reportMode,
     restraintUsed,
@@ -293,11 +328,23 @@ export default function VictimPage() {
   const applyDispatchedResponse = useCallback((response) => {
     setIncident(response.incident);
     setReassignmentAlert(null);
+    if (response.deduplicated) {
+      setDedupNotice({
+        count: response.incident.corroborationCount || 2,
+        sources: response.incident.sources || [],
+      });
+    } else {
+      setDedupNotice(null);
+    }
     localStorage.setItem(STORAGE_INCIDENT_KEY, response.incident._id);
-    if (response.ambulance?.location?.coordinates) {
+    if (response.incident?.assignedAmbulance?.location?.coordinates) {
+      setAmbulanceCoords(response.incident.assignedAmbulance.location.coordinates);
+    } else if (response.ambulance?.location?.coordinates) {
       setAmbulanceCoords(response.ambulance.location.coordinates);
     }
-    setLiveEtaSeconds(response.etaToSceneSeconds ?? null);
+    if (response.etaToSceneSeconds != null) {
+      setLiveEtaSeconds(response.etaToSceneSeconds);
+    }
   }, []);
 
   const flushOfflineQueue = useCallback(async () => {
@@ -530,7 +577,7 @@ export default function VictimPage() {
       .slice(0, 3);
   }, [activeCrashCoords, hospitals]);
   const smsBody = encodeURIComponent(
-    `GOLDENHOUR SOS! ${
+    `RESQUE LIFE SOS! ${
       reportMode === 'BYSTANDER' ? 'Bystander Crash Report.' : `Victim: ${medicalId.victimName}.`
     } Blood: ${reportMode === 'BYSTANDER' ? 'Unknown' : medicalId.bloodGroup}. GPS: ${activeCrashCoords[1].toFixed(
       5
@@ -655,7 +702,7 @@ export default function VictimPage() {
         </div>
       )}
 
-      {reportMode === 'SELF' || incident?.reportedBy === 'SELF' ? (
+      {(incident ? incident.reportedBy === 'SELF' : reportMode === 'SELF') ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -894,6 +941,47 @@ export default function VictimPage() {
                 className="h-4 w-4 accent-emerald-500"
               />
             </label>
+
+            {propulsionType === 'TWO_WHEELER' && (
+              <label className="mt-2 flex cursor-pointer items-center justify-between rounded-xl border border-amber-500/35 bg-amber-950/25 px-3 py-2 text-xs">
+                <span className="font-semibold text-amber-200">
+                  Pillion Rider Present (2 Occupants)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={pillionPresent}
+                  onChange={(e) => setPillionPresent(e.target.checked)}
+                  className="h-4 w-4 accent-amber-500"
+                />
+              </label>
+            )}
+
+            <div className="mt-3 border-t border-slate-800 pt-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Telemetry Intake Source (Multi-Source Fusion)
+              </div>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                {INTAKE_SOURCES.map((src) => (
+                  <button
+                    key={src.id}
+                    type="button"
+                    onClick={() => {
+                      setIntakeSource(src.id);
+                      if (src.id === 'BYSTANDER_WEB') {
+                        setReportMode('BYSTANDER');
+                      }
+                    }}
+                    className={`rounded-xl border px-1.5 py-1.5 text-[11px] font-bold transition ${
+                      intakeSource === src.id
+                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                        : 'border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {src.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <button
@@ -968,6 +1056,20 @@ export default function VictimPage() {
         </div>
       ) : (
         <div className="mt-4 space-y-3">
+          {dedupNotice && (
+            <div className="rounded-2xl border border-emerald-400/60 bg-emerald-950/60 p-3.5 text-xs text-emerald-100 shadow-lg">
+              <div className="font-extrabold uppercase tracking-wider text-emerald-300">
+                Duplicate SOS Suppressed — Corroborated Active Dispatch (x{dedupNotice.count})
+              </div>
+              <div className="mt-1 text-[11px] text-emerald-200/90">
+                No second ambulance dispatched. Merged sources:{' '}
+                <span className="font-mono font-bold">
+                  {(dedupNotice.sources || []).join(' + ')}
+                </span>
+              </div>
+            </div>
+          )}
+
           {reassignmentAlert && (
             <div className="rounded-2xl border border-amber-400/60 bg-amber-950/70 p-3.5 text-xs text-amber-100 shadow-lg">
               <div className="font-extrabold uppercase tracking-wider text-amber-300">
@@ -1094,6 +1196,30 @@ export default function VictimPage() {
               </div>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={async () => {
+              if (!incident?.location?.coordinates) return;
+              try {
+                const res = await api.triggerSos({
+                  ...buildSosPayload(),
+                  coordinates: incident.location.coordinates,
+                  intakeSource:
+                    incident.intakeSource === 'V_NODE_IOT_SIM'
+                      ? 'BYSTANDER_WEB'
+                      : 'V_NODE_IOT_SIM',
+                  reportedBy: 'BYSTANDER',
+                });
+                applyDispatchedResponse(res);
+              } catch (err) {
+                setErrorMsg(err.message);
+              }
+            }}
+            className="w-full rounded-xl border border-emerald-500/40 bg-emerald-950/30 py-2.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-950/50"
+          >
+            Simulate 2nd Sensor / Bystander Alert (Test Dedup)
+          </button>
 
           <button
             onClick={resetVictimView}

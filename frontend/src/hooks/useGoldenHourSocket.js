@@ -167,6 +167,14 @@ export function useGoldenHourSocket(handlers = {}) {
       handlersRef.current.onIncidentStatusUpdated?.(payload);
     };
 
+    const onIncidentCorroborated = (payload) => {
+      const updated = payload?.incident || payload;
+      if (updated?._id) {
+        setIncidents((prev) => prev.map((i) => (i._id === updated._id ? updated : i)));
+      }
+      handlersRef.current.onIncidentCorroborated?.(payload);
+    };
+
     const onReset = (state) => {
       if (state) {
         setHospitals(state.hospitals || []);
@@ -196,6 +204,7 @@ export function useGoldenHourSocket(handlers = {}) {
     socket.on('hospital_updated', onHospitalUpdated);
     socket.on('hospital_reassigned', onHospitalReassigned);
     socket.on('incident_status_updated', onIncidentStatusUpdated);
+    socket.on('incident_corroborated', onIncidentCorroborated);
     socket.on('hospitals_synced', onHospitalsSynced);
     socket.on('demo_reset', onReset);
     socket.on('state_seeded', onReset);
@@ -209,6 +218,7 @@ export function useGoldenHourSocket(handlers = {}) {
       socket.off('hospital_updated', onHospitalUpdated);
       socket.off('hospital_reassigned', onHospitalReassigned);
       socket.off('incident_status_updated', onIncidentStatusUpdated);
+      socket.off('incident_corroborated', onIncidentCorroborated);
       socket.off('hospitals_synced', onHospitalsSynced);
       socket.off('demo_reset', onReset);
       socket.off('state_seeded', onReset);

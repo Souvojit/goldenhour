@@ -34,18 +34,25 @@ export default function HospitalCapacityCard({
         </span>
       </div>
 
-      <select
-        value={selectedHospital?._id || ''}
-        onChange={(e) => onSelectHospital(e.target.value)}
-        className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white focus:border-sky-500 focus:outline-none"
-      >
-        {hospitals.map((h) => (
-          <option key={h._id} value={h._id}>
-            {h.name} ({h.icuBedsAvailable} ICU{formatDist(h._id)}){' '}
-            {incomingHospitalIds.has(h._id) ? '★ INCOMING' : ''}
-          </option>
-        ))}
-      </select>
+      {hospitals.length === 0 ? (
+        <div className="mt-3 rounded-xl border border-dashed border-slate-700 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+          No hospitals loaded yet. Ensure the backend API is running on port 5000 or click{' '}
+          <strong className="text-slate-200">Reseed Grid</strong>.
+        </div>
+      ) : (
+        <select
+          value={selectedHospital?._id || ''}
+          onChange={(e) => onSelectHospital(e.target.value)}
+          className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-bold text-white focus:border-sky-500 focus:outline-none"
+        >
+          {hospitals.map((h) => (
+            <option key={h._id} value={h._id}>
+              {h.name} ({h.icuBedsAvailable} ICU{formatDist(h._id)}){' '}
+              {incomingHospitalIds.has(h._id) ? '★ INCOMING' : ''}
+            </option>
+          ))}
+        </select>
+      )}
 
       {selectedHospital && (
         <div className="mt-3 space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">

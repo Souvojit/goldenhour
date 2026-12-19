@@ -19,6 +19,9 @@ const telemetrySchema = new mongoose.Schema(
     },
     evThermalAlert: { type: Boolean, default: false },
     pMais3Plus: { type: Number, min: 0, max: 100, default: 61 },
+    hic15: { type: Number, min: 0, default: 240 },
+    rotationalAccelRadS2: { type: Number, min: 0, default: 2800 },
+    occupantCount: { type: Number, min: 1, max: 6, default: 1 },
   },
   { _id: false }
 );
@@ -70,6 +73,20 @@ const incidentSchema = new mongoose.Schema({
     enum: ['SELF', 'BYSTANDER'],
     default: 'SELF',
   },
+  intakeSource: {
+    type: String,
+    enum: ['SMARTPHONE_SENSOR', 'BYSTANDER_WEB', 'V_NODE_IOT_SIM', 'W_NODE_HELMET_SIM'],
+    default: 'SMARTPHONE_SENSOR',
+  },
+  corroborationCount: {
+    type: Number,
+    default: 1,
+    min: 1,
+  },
+  sources: {
+    type: [String],
+    default: ['SMARTPHONE_SENSOR'],
+  },
   bystanderNote: {
     type: String,
     default: '',
@@ -105,6 +122,19 @@ const incidentSchema = new mongoose.Schema({
     type: String,
     enum: ['ACTIVE', 'PICKED_UP', 'DELIVERED'],
     default: 'ACTIVE',
+  },
+  triggeredAt: {
+    type: Date,
+    default: Date.now,
+  },
+  dispatchedAt: {
+    type: Date,
+    default: Date.now,
+  },
+  dispatchLatencyMs: {
+    type: Number,
+    default: 0,
+    min: 0,
   },
   createdAt: {
     type: Date,
