@@ -7,9 +7,10 @@
 *IIT Madras Road Safety Hackathon 2027 (CoERS) — Theme 03: Emergency Care that Saves Crash Victims*
 
 [![Stack](https://img.shields.io/badge/Stack-MERN%20%2B%20Socket.io%20%2B%20Leaflet-0284c7?style=flat-square)](#tech-stack)
-[![Routing](https://img.shields.io/badge/Routing-OSRM%20%2B%20MoHFW%20Level%20I--III-e11d48?style=flat-square)](#core-implemented-features-phase-1-software-poc)
-[![Standards](https://img.shields.io/badge/Standards-ACS%202021%20%7C%20ISO%2017840%20%7C%20ABDM%20FHIR%20R4-10b981?style=flat-square)](#core-implemented-features-phase-1-software-poc)
-[![Smoke Test](https://img.shields.io/badge/Smoke%20Test-7%2F7%20Checks%20PASS-22c55e?style=flat-square)](#verified-smoke-test--measured-kpi-benchmarks)
+[![UI](https://img.shields.io/badge/UI-Light%20Command%20%2B%20Framer%20Motion-142B4A?style=flat-square)](#3-live-application-screenshots)
+[![Routing](https://img.shields.io/badge/Routing-OSRM%20%2B%20MoHFW%20Level%20I--III-e11d48?style=flat-square)](#4-core-implemented-features-phase-1-software-poc)
+[![Standards](https://img.shields.io/badge/Standards-ACS%202021%20%7C%20ISO%2017840%20%7C%20ABDM%20FHIR%20R4-10b981?style=flat-square)](#4-core-implemented-features-phase-1-software-poc)
+[![Smoke Test](https://img.shields.io/badge/Smoke%20Test-7%2F7%20Checks%20PASS-22c55e?style=flat-square)](#7-verified-smoke-test--measured-kpi-benchmarks)
 
 **Live Demo URL:** _[Add deployed Vercel URL before submission]_ &nbsp;•&nbsp;
 **Demo Video (≤ 2 min):** _[Add walkthrough video link before submission]_ &nbsp;•&nbsp;
@@ -60,34 +61,24 @@ Rescue Life runs as a unified responsive web app with three side-by-side role ro
 
 | Route | Role | Key Capabilities |
 | --- | --- | --- |
-| `/` | **Command Hub** | Live fleet/bed pulse, location status, and one-click tab launchers for all 3 views |
-| `/victim` | **Victim / Bystander App** | Medical ID cache, 3-gate false-alarm filter test, `DeviceMotionEvent` trigger, Bystander Sec. 134A mode, offline `sms:112` fallback, live ETA & map |
+| `/` | **Command Hub** | Light Command dashboard with live fleet/ICU KPI strip, animated OSRM corridor preview, simulation alert banner, Trauma Centre Readiness table, and one-click tab launchers |
+| `/victim` | **Victim / Bystander App** | Medical ID cache, 3-gate false-alarm filter test, `DeviceMotionEvent` trigger, Bystander Sec. 134A mode, offline `sms:112` queue & fallback, live ETA & map |
 | `/ambulance` | **Paramedic Console** | Auto-lock on dispatch, OSRM road-snapped 1s GPS simulation, biomechanics strip, ISO 17840 rescue sheet, deterministic ACS 2021 triage |
-| `/hospital` | **Hospital Trauma Command** | Full-screen dark Leaflet map, flashing alerts, NHAI 10m SLA & 60m Golden Hour timers, PM-RAHAT pre-auth, ABDM FHIR R4 modal, live ICU/blood controls |
+| `/hospital` | **Hospital Trauma Command** | Light Command Leaflet map, live emergency alerts, NHAI 10m SLA & 60m Golden Hour timers, PM-RAHAT pre-auth, ABDM FHIR R4 modal, live ICU/blood controls |
 
 ---
 
 ## 3. Live Application Screenshots
 
-| Landing Hub (`/`) | Hospital Command & Live Alerts (`/hospital`) |
+All four views share the **Rescue Life — Light Command Design System** (exported from Google Stitch) with `Inter` + `JetBrains Mono` typography and smooth **Framer Motion** transitions (`cubic-bezier(0.22, 1, 0.36, 1)`, `AnimatePresence`, `layoutId` shared pills, and `prefers-reduced-motion` support).
+
+| Command Hub (`/`) | Victim & Bystander SOS (`/victim`) |
 | :---: | :---: |
-| ![Landing Command Hub](docs/screenshots/01-landing-command-hub.jpg) | ![Hospital Command Alerts](docs/screenshots/06-hospital-command-alerts.jpg) |
+| ![Rescue Life Command Hub](docs/screenshots/01-light-command-hub.png) | ![Victim and Bystander SOS](docs/screenshots/02-light-victim-sos.png) |
 
-| Victim SOS — Offline SMS & Nearest Hospitals (`/victim`) | Victim SOS — Vehicle Profile & 3-Gate Filter (`/victim`) |
+| Paramedic Unit Console (`/ambulance`) | Hospital Trauma & Command Center (`/hospital`) |
 | :---: | :---: |
-| ![Victim Offline & Medical ID](docs/screenshots/02-victim-offline-medical-id.jpg) | ![Victim Vehicle Profile & Filter](docs/screenshots/03-victim-vehicle-filter.jpg) |
-
-| Paramedic Dispatch & Biomechanics (`/ambulance`) | Paramedic ACS 2021 Triage & Route Map (`/ambulance`) |
-| :---: | :---: |
-| ![Paramedic Dispatch Telemetry](docs/screenshots/04-paramedic-dispatch-telemetry.jpg) | ![Paramedic ACS 2021 Triage](docs/screenshots/05-paramedic-acs2021-triage-map.jpg) |
-
-<div align="center">
-
-**Hospital Capacity, Trauma Capabilities & Blood Bank Controls (`/hospital`)**
-
-![Hospital Capacity Controls](docs/screenshots/07-hospital-capacity-controls.jpg)
-
-</div>
+| ![Paramedic Unit Console](docs/screenshots/03-light-paramedic-console.jpg) | ![Hospital Trauma Command Center](docs/screenshots/04-light-hospital-command.jpg) |
 
 ---
 
@@ -129,7 +120,8 @@ flowchart LR
 ### Tech Stack
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | React 18, Vite 6, Tailwind CSS 3, React Router 6, `lucide-react`, `socket.io-client` |
+| **Frontend** | React 18, Vite 6, Tailwind CSS 3, Framer Motion, React Router 6, `lucide-react`, `socket.io-client` |
+| **Design System** | Rescue Life Light Command (Google Stitch), `Inter` & `JetBrains Mono` (`tabular-nums`), reduced-motion accessible animations |
 | **Maps & Routing** | Leaflet (`react-leaflet`), OpenStreetMap Tiles, OSRM (`routing.openstreetmap.de`), Nominatim & Overpass API |
 | **Backend** | Node.js, Express 4, Socket.io 4, Mongoose 8 (`2dsphere` geospatial indexes + automatic in-memory fallback) |
 | **Deployment** | Vercel (`frontend/vercel.json` SPA rewrites) + Render (`GET /api/health`, `FRONTEND_URL` CORS) |
@@ -221,7 +213,7 @@ Running `npm run test:smoke` executes 7 automated end-to-end checks against the 
 ```text
 c:\Road
 ├── package.json                          # Monorepo scripts (install:all, dev, build, test:smoke)
-├── docs/screenshots/                     # Live application screenshots (01..07)
+├── docs/screenshots/                     # Live Light Command UI screenshots (01..04)
 ├── backend/
 │   ├── .env.example                      # PORT, MONGO_URI, FRONTEND_URL
 │   └── src/
@@ -240,9 +232,10 @@ c:\Road
         ├── App.jsx, main.jsx, index.css
         ├── hooks/useGoldenHourSocket.js  # Centralized Socket.io sync & cleanup
         ├── lib/                          # api.js, geo.js (OSRM), socket.js, sound.js
-        ├── components/                   # LiveMap, Navbar, BystanderForm, CountdownOverlay,
-        │                                 # TriagePanel, Iso17840RescueSheet, VehicleTelemetryStrip,
-        │                                 # HospitalCapacityCard, FhirBundleModal, MapMarkers
+        ├── components/                   # LiveMap, BystanderForm, CountdownOverlay,
+        │   │                             # TriagePanel, Iso17840RescueSheet, VehicleTelemetryStrip,
+        │   │                             # HospitalCapacityCard, FhirBundleModal, MapMarkers
+        │   └── command-hub/              # CommandBar, LiveCorridorCard, TraumaReadinessTable, motion.js
         └── pages/                        # LandingPage, VictimPage, AmbulancePage, HospitalPage
 ```
 
