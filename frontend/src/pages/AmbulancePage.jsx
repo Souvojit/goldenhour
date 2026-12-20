@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import {
   AlertOctagon,
+  AlertTriangle,
   Ambulance as AmbulanceIcon,
+  ArrowRight,
   Building2,
   CheckCircle2,
-  Droplets,
-  Lock,
   Navigation,
   Phone,
   Play,
   Radio,
-  Route,
+  Route as RouteIcon,
   UserCheck,
 } from 'lucide-react';
 import Iso17840RescueSheet from '../components/Iso17840RescueSheet';
 import LiveMap from '../components/LiveMap';
 import TriagePanel, { ACS_RED_CRITERIA } from '../components/TriagePanel';
 import VehicleTelemetryStrip from '../components/VehicleTelemetryStrip';
+import CommandBar from '../components/command-hub/CommandBar';
+import {
+  EASE_CLINICAL,
+  SPRING_TACTILE,
+  fadeUpItem,
+  slideDownBanner,
+  staggerContainer,
+} from '../components/command-hub/motion';
 import { useGoldenHourSocket } from '../hooks/useGoldenHourSocket';
 import { api } from '../lib/api';
 import {
@@ -41,6 +51,7 @@ export default function AmbulancePage() {
   const [liveCoords, setLiveCoords] = useState(null);
   const [etaSeconds, setEtaSeconds] = useState(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [roadRouteToScene, setRoadRouteToScene] = useState([]);
@@ -136,70 +147,71 @@ export default function AmbulancePage() {
     [selectedAmbId, stopSimulation]
   );
 
-  const { ambulances, setAmbulances, incidents, setIncidents, syncError } = useGoldenHourSocket({
-    onStateSynced: (state) => {
-      setSelectedAmbId((prev) => {
-        if (prev && (state.ambulances || []).some((a) => a._id === prev)) return prev;
-        const activeAmb = (state.ambulances || []).find((a) => a.status === 'EN_ROUTE');
-        return activeAmb?._id || state.ambulances?.[0]?._id || '';
-      });
-    },
-    onNewEmergency: (payload) => {
-      if (!payload?.incident) return;
-      playDispatchAlert();
-      setFlashAlert(true);
-      setReassignmentBanner(null);
-      setTimeout(() => setFlashAlert(false), 6000);
+  const { ambulances, setAmbulances, incidents, setIncidents, connected, syncError, refreshState } =
+    useGoldenHourSocket({
+      onStateSynced: (state) => {
+        setSelectedAmbId((prev) => {
+          if (prev && (state.ambulances || []).some((a) => a._id === prev)) return prev;
+          const activeAmb = (state.ambulances || []).find((a) => a.status === 'EN_ROUTE');
+          return activeAmb?._id || state.ambulances?.[0]?._id || '';
+        });
+      },
+      onNewEmergency: (payload) => {
+        if (!payload?.incident) return;
+        playDispatchAlert();
+        setFlashAlert(true);
+        setReassignmentBanner(null);
+        setTimeout(() => setFlashAlert(false), 6000);
 
-      if (payload.ambulance && autoLock) {
-        setSelectedAmbId(payload.ambulance._id);
-        setLiveCoords(payload.ambulance.location.coordinates);
-      }
-      setEtaSeconds(payload.etaToSceneSeconds ?? null);
-    },
-    onHospitalReassigned: (payload) => {
-      if (!activeIncidentRef.current || payload.incidentId !== activeIncidentRef.current._id) {
-        return;
-      }
-      playDispatchAlert();
-      setReassignmentBanner({
-        oldHospitalName: payload.oldHospitalName,
-        newHospitalName: payload.newHospital?.name,
-        reason: payload.reason || 'ICU capacity reached',
-      });
+        if (payload.ambulance && autoLock) {
+          setSelectedAmbId(payload.ambulance._id);
+          setLiveCoords(payload.ambulance.location.coordinates);
+        }
+        setEtaSeconds(payload.etaToSceneSeconds ?? null);
+      },
+      onHospitalReassigned: (payload) => {
+        if (!activeIncidentRef.current || payload.incidentId !== activeIncidentRef.current._id) {
+          return;
+        }
+        playDispatchAlert();
+        setReassignmentBanner({
+          oldHospitalName: payload.oldHospitalName,
+          newHospitalName: payload.newHospital?.name,
+          reason: payload.reason || 'ICU capacity reached',
+        });
 
-      if (
-        simStateRef.current.simulating &&
-        simStateRef.current.simPhase === 'TO_HOSPITAL' &&
-        payload.newHospital?.location?.coordinates
-      ) {
-        const fromCoords = liveCoordsRef.current || payload.incident.location.coordinates;
-        startRoadRouteSimulation(
-          fromCoords,
-          payload.newHospital.location.coordinates,
-          'TO_HOSPITAL',
-          payload.incident
-        );
-      }
-    },
-    onHospitalsSynced: (state) => {
-      if (!simStateRef.current.simulating && state?.ambulances?.length > 0) {
-        setSelectedAmbId((prev) =>
-          state.ambulances.some((a) => a._id === prev) ? prev : state.ambulances[0]._id
-        );
-      }
-    },
-    onReset: (state) => {
-      stopSimulation();
-      setSimPhase(null);
-      setEtaSeconds(null);
-      setReassignmentBanner(null);
-      setRoadRouteToScene([]);
-      setRoadRouteToHospital([]);
-      setSelectedAmbId(state?.ambulances?.[0]?._id || '');
-      setLiveCoords(state?.ambulances?.[0]?.location?.coordinates || null);
-    },
-  });
+        if (
+          simStateRef.current.simulating &&
+          simStateRef.current.simPhase === 'TO_HOSPITAL' &&
+          payload.newHospital?.location?.coordinates
+        ) {
+          const fromCoords = liveCoordsRef.current || payload.incident.location.coordinates;
+          startRoadRouteSimulation(
+            fromCoords,
+            payload.newHospital.location.coordinates,
+            'TO_HOSPITAL',
+            payload.incident
+          );
+        }
+      },
+      onHospitalsSynced: (state) => {
+        if (!simStateRef.current.simulating && state?.ambulances?.length > 0) {
+          setSelectedAmbId((prev) =>
+            state.ambulances.some((a) => a._id === prev) ? prev : state.ambulances[0]._id
+          );
+        }
+      },
+      onReset: (state) => {
+        stopSimulation();
+        setSimPhase(null);
+        setEtaSeconds(null);
+        setReassignmentBanner(null);
+        setRoadRouteToScene([]);
+        setRoadRouteToHospital([]);
+        setSelectedAmbId(state?.ambulances?.[0]?._id || '');
+        setLiveCoords(state?.ambulances?.[0]?.location?.coordinates || null);
+      },
+    });
 
   const selectedAmbulance = useMemo(
     () => ambulances.find((a) => a._id === selectedAmbId) || null,
@@ -271,6 +283,23 @@ export default function AmbulancePage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIncident?._id, activeIncident?.status, ambOriginKey, crashKey, hospKey]);
+
+  const handleResetDemo = async () => {
+    setResettingDemo(true);
+    stopSimulation();
+    setErrorMsg('');
+    try {
+      await api.resetDemo({ preserveLocation: true });
+      await refreshState();
+    } catch {
+      // Offline mode: reset local visual states gracefully
+    } finally {
+      setSimPhase(null);
+      setEtaSeconds(null);
+      setReassignmentBanner(null);
+      setResettingDemo(false);
+    }
+  };
 
   const handleAcceptAndStart = () => {
     if (!activeIncident || !selectedAmbulance) return;
@@ -418,7 +447,7 @@ export default function AmbulancePage() {
       segs.push({
         id: 'amb-to-scene',
         positions: roadRouteToScene,
-        color: '#f43f5e',
+        color: '#E5484D',
         weight: 4,
       });
     }
@@ -426,7 +455,7 @@ export default function AmbulancePage() {
       segs.push({
         id: 'amb-to-hospital',
         positions: roadRouteToHospital,
-        color: '#f59e0b',
+        color: '#0D9488',
         weight: 4,
         dashArray: activeIncident?.status === 'PICKED_UP' ? undefined : '7 6',
       });
@@ -435,242 +464,501 @@ export default function AmbulancePage() {
   }, [activeIncident?.status, roadRouteToHospital, roadRouteToScene]);
 
   const combinedError = errorMsg || syncError;
+  const unitStatusLabel =
+    activeIncident?.status === 'PICKED_UP'
+      ? 'TRANSPORTING'
+      : selectedAmbulance?.status || 'AVAILABLE';
+
+  const isUnitActive = unitStatusLabel !== 'AVAILABLE';
 
   return (
-    <div className="mx-auto max-w-md px-3 py-4 pb-12">
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AmbulanceIcon className="h-5 w-5 text-amber-400" />
-            <h1 className="text-base font-extrabold text-white">Paramedic Unit Console</h1>
-          </div>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-              selectedAmbulance?.status === 'EN_ROUTE'
-                ? 'bg-rose-500/20 text-rose-300'
-                : 'bg-emerald-500/20 text-emerald-300'
-            }`}
-          >
-            {selectedAmbulance?.status || 'AVAILABLE'}
-          </span>
-        </div>
+    <div className="flex min-h-screen flex-col bg-light-surface text-light-on-surface">
+      <CommandBar
+        connected={connected}
+        resetting={resettingDemo}
+        onReset={handleResetDemo}
+      />
 
-        <div className="mt-3">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Active Unit Call Sign
-          </label>
-          <select
-            value={selectedAmbId}
-            onChange={(e) => {
-              stopSimulation();
-              setSelectedAmbId(e.target.value);
-            }}
-            className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm font-bold text-white focus:border-amber-500 focus:outline-none"
-          >
-            {ambulances.map((amb) => (
-              <option key={amb._id} value={amb._id}>
-                {amb.callSign} — {amb.driverName} ({amb.status})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <label className="mt-3 flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs">
-          <span className="flex items-center gap-1.5 font-medium text-slate-300">
-            <Lock className="h-3.5 w-3.5 text-amber-400" />
-            Auto-lock onto newly dispatched unit
-          </span>
-          <input
-            type="checkbox"
-            checked={autoLock}
-            onChange={(e) => setAutoLock(e.target.checked)}
-            className="h-4 w-4 accent-amber-500"
-          />
-        </label>
-      </div>
-
-      {combinedError && (
-        <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-medium text-rose-300">
-          {combinedError}
-        </div>
-      )}
-
-      {!activeIncident ? (
-        <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400">
-            <Radio className="h-7 w-7 animate-pulse" />
-          </div>
-          <h2 className="mt-3 text-base font-bold text-white">Standing By for Dispatch</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Trigger an SOS from the Victim app to receive live crash coordinates and victim Medical
-            ID here.
-          </p>
-        </div>
-      ) : (
-        <div className="mt-4 space-y-3">
-          {reassignmentBanner && (
-            <div className="rounded-2xl border border-amber-400/70 bg-amber-950/80 p-3.5 text-xs text-amber-100 shadow-lg animate-pulse-fast">
-              <div className="font-black uppercase tracking-wider text-amber-300">
-                Hospital Re-Routed ({reassignmentBanner.reason})
-              </div>
-              <div className="mt-1">
-                <span className="line-through opacity-75">
-                  {reassignmentBanner.oldHospitalName}
-                </span>{' '}
-                → <strong className="text-white">{reassignmentBanner.newHospitalName}</strong>
-              </div>
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-gutter-lg px-page-margin py-gutter-xl">
+        {/* Unit Console Top Bar */}
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.38, ease: EASE_CLINICAL }}
+          aria-labelledby="console-heading"
+          className="card-elevated-shadow flex flex-wrap items-center justify-between gap-gutter-md rounded-rl-lg border border-light-outline bg-light-surface-card p-gutter-lg"
+        >
+          <div className="flex items-center gap-gutter-md">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-rl-md bg-status-high-surface text-status-high">
+              <AmbulanceIcon className="h-[22px] w-[22px]" aria-hidden="true" />
             </div>
-          )}
-
-          <div
-            className={`rounded-2xl border p-4 transition ${
-              flashAlert
-                ? 'border-rose-400 bg-rose-950/80 shadow-[0_0_30px_rgba(244,63,94,0.5)] animate-pulse-fast'
-                : 'border-rose-500/50 bg-rose-950/30'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-rose-300">
-                <AlertOctagon className="h-4 w-4 text-rose-400" />
-                {activeIncident.status === 'PICKED_UP'
-                  ? 'En Route to Trauma Hospital'
-                  : 'Emergency Dispatch Alert'}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {activeIncident.reportedBy === 'BYSTANDER' && (
-                  <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-slate-950">
-                    BYSTANDER
-                  </span>
-                )}
-                <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-black text-white">
-                  {activeIncident.severity}
+            <div>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <h1 id="console-heading" className="font-headline text-headline-md text-light-on-surface">
+                  Paramedic Unit Console
+                </h1>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-mono-sm ${
+                    isUnitActive
+                      ? 'bg-emergency-red-surface text-on-emergency-red-surface'
+                      : 'bg-operational-teal-surface text-on-operational-teal-surface'
+                  }`}
+                >
+                  {unitStatusLabel}
                 </span>
               </div>
+              <p className="mt-0.5 font-body text-body-md text-light-on-surface-muted">
+                Active responder telemetry, crash biomechanics, and deterministic ACS 2021 field
+                triage.
+              </p>
             </div>
+          </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl border border-rose-500/20 bg-slate-950/80 p-3">
-              <div className="col-span-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Victim</div>
-                <div className="truncate text-sm font-extrabold text-white">
-                  {activeIncident.victimName}
-                </div>
-                <div className="mt-1 flex items-center gap-1 text-xs text-slate-300">
-                  <Phone className="h-3 w-3 text-emerald-400" />
-                  {activeIncident.emergencyContact}
-                </div>
-                {activeIncident.bystanderNote && (
-                  <div className="mt-1 text-[11px] italic text-amber-300">
-                    &ldquo;{activeIncident.bystanderNote}&rdquo;
-                  </div>
+          <div className="flex flex-wrap items-end gap-gutter-md">
+            <div>
+              <label
+                htmlFor="unit-select"
+                className="mb-1 block font-label text-label-sm text-light-on-surface-muted"
+              >
+                ACTIVE UNIT CALL SIGN
+              </label>
+              <select
+                id="unit-select"
+                value={selectedAmbId}
+                onChange={(e) => {
+                  stopSimulation();
+                  setSelectedAmbId(e.target.value);
+                }}
+                className="rounded-rl-btn border border-light-outline-strong bg-light-surface px-3 py-2 font-mono text-mono-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-1 focus:ring-light-primary"
+              >
+                {ambulances.length === 0 ? (
+                  <option value="">No units online (check API)</option>
+                ) : (
+                  ambulances.map((amb) => (
+                    <option key={amb._id} value={amb._id}>
+                      {amb.callSign} — {amb.driverName} ({amb.status})
+                    </option>
+                  ))
                 )}
-              </div>
-              <div className="flex flex-col items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 p-2">
-                <Droplets className="h-3.5 w-3.5 text-rose-400" />
-                <div className="text-lg font-black text-rose-300">{activeIncident.bloodGroup}</div>
-              </div>
+              </select>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-950/70 px-3 py-2 text-xs">
-              <span className="flex items-center gap-1.5 text-slate-300">
-                <Building2 className="h-3.5 w-3.5 text-sky-400" />
-                {activeIncident.targetHospital?.name || 'Target Hospital'}
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-rl-btn border border-light-outline bg-light-surface px-3 py-2.5 transition-colors hover:border-light-outline-strong">
+              <input
+                type="checkbox"
+                checked={autoLock}
+                onChange={(e) => setAutoLock(e.target.checked)}
+                className="h-4 w-4 rounded border-light-outline-strong accent-operational-teal focus:ring-operational-teal"
+              />
+              <span className="font-label text-label-sm text-light-on-surface">
+                Auto-lock onto newly dispatched unit
               </span>
-              <span className="font-mono font-bold text-amber-400">
-                ETA: {formatEta(etaSeconds)}
-              </span>
-            </div>
-
-            {activeIncident.routingReason && (
-              <div className="mt-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-200">
-                {activeIncident.routingReason}
-              </div>
-            )}
-
-            <div className="mt-2.5">
-              <VehicleTelemetryStrip telemetry={activeIncident.telemetry} />
-            </div>
-
-            <button
-              onClick={handleAcceptAndStart}
-              className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-black text-white shadow-lg transition active:scale-95 ${
-                simulating
-                  ? 'bg-amber-600/80 hover:bg-amber-600'
-                  : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/25'
-              }`}
-            >
-              {simulating ? (
-                <>
-                  <Navigation className="h-4 w-4 animate-bounce" />
-                  Road GPS Live ({simPhase === 'TO_HOSPITAL' ? 'To Hospital' : 'To Crash Site'})
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" />
-                  Accept &amp; Start Route
-                </>
-              )}
-            </button>
-
-            <div className="mt-2 flex items-center justify-center gap-1 text-[10px] text-slate-400">
-              <Route className="h-3 w-3 text-sky-400" />
-              {usingFallbackRoute
-                ? 'Straight-line fallback active (OSRM offline)'
-                : 'OSRM road-snapped navigation active'}
-            </div>
+            </label>
           </div>
+        </motion.section>
 
-          <Iso17840RescueSheet telemetry={activeIncident.telemetry} />
-
-          <TriagePanel
-            triageNotes={activeIncident.triageNotes || []}
-            severity={activeIncident.severity}
-            onToggleTag={handleToggleTriageTag}
-            onToggleRedCriterion={handleToggleRedCriterion}
-            onChangeSeverity={handleSeverityChange}
-          />
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              onClick={handlePickedUp}
-              disabled={statusBusy || activeIncident.status === 'PICKED_UP'}
-              className={`flex items-center justify-center gap-1.5 rounded-2xl py-3.5 text-xs font-black transition active:scale-95 ${
-                activeIncident.status === 'PICKED_UP'
-                  ? 'border border-amber-500/40 bg-amber-500/20 text-amber-300'
-                  : 'bg-amber-600 text-white hover:bg-amber-500'
-              } disabled:opacity-70`}
+        {/* Inline Error Alert */}
+        <AnimatePresence initial={false}>
+          {combinedError && (
+            <motion.div
+              key="error-banner"
+              variants={slideDownBanner}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="flex items-center gap-gutter-sm rounded-rl-md border border-emergency-red/50 bg-status-critical-surface px-gutter-md py-3 font-body text-body-md text-on-emergency-red-surface"
             >
-              <UserCheck className="h-4 w-4" />
-              {activeIncident.status === 'PICKED_UP' ? 'Picked Up ✓' : 'Patient Picked Up'}
-            </button>
-
-            <button
-              onClick={handleDelivered}
-              disabled={statusBusy}
-              className="flex items-center justify-center gap-1.5 rounded-2xl bg-sky-600 py-3.5 text-xs font-black text-white transition active:scale-95 hover:bg-sky-500 disabled:opacity-60"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              Delivered to Hospital
-            </button>
-          </div>
-
-          {activeIncident.location?.coordinates && (
-            <div className="overflow-hidden rounded-2xl border border-slate-800">
-              <div className="h-52 w-full">
-                <LiveMap
-                  hospitals={activeIncident.targetHospital ? [activeIncident.targetHospital] : []}
-                  ambulances={liveAmbulanceMarker}
-                  incidents={[activeIncident]}
-                  routeSegments={routeSegments}
-                  center={ambLatLng}
-                  followCenter={ambLatLng}
-                  zoom={13}
-                  zoomControl={false}
-                />
-              </div>
-            </div>
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{combinedError}</span>
+            </motion.div>
           )}
+        </AnimatePresence>
+
+        {/* Main Content: Standby State OR 2-Column Active Dispatch Console */}
+        <AnimatePresence mode="wait">
+          {!activeIncident ? (
+            <motion.div
+              key="standby-card"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.34, ease: EASE_CLINICAL }}
+              className="grid grid-cols-1 gap-gutter-lg lg:grid-cols-12"
+            >
+              <div className="card-elevated-shadow flex flex-col items-center justify-center rounded-rl-lg border border-light-outline bg-light-surface-card p-10 text-center lg:col-span-7">
+                <motion.div
+                  animate={{ scale: [1, 1.06, 1] }}
+                  transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                  className="flex h-16 w-16 items-center justify-center rounded-rl-lg bg-operational-teal-surface text-operational-teal"
+                >
+                  <Radio className="h-8 w-8" aria-hidden="true" />
+                </motion.div>
+                <h2 className="mt-4 font-headline text-headline-md text-light-on-surface">
+                  Standing By for Dispatch
+                </h2>
+                <p className="mt-2 max-w-md font-body text-body-md text-light-on-surface-muted">
+                  Trigger an SOS from the Victim / Bystander App to receive live crash coordinates,
+                  vehicle biomechanics telemetry, ISO 17840 rescue sheets, and victim Medical ID
+                  here.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-gutter-sm">
+                  <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.96 }} transition={SPRING_TACTILE}>
+                    <Link
+                      to="/victim"
+                      className="inline-flex items-center gap-2 rounded-rl-btn bg-light-primary px-5 py-2.5 font-label text-label-lg text-light-on-primary transition-opacity hover:opacity-95"
+                    >
+                      <span>Open Victim SOS App</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </motion.div>
+                </div>
+              </div>
+
+              {/* Standby Corridor Preview */}
+              <div className="card-elevated-shadow overflow-hidden rounded-rl-lg border border-light-outline bg-light-surface-card lg:col-span-5">
+                <div className="flex items-center justify-between border-b border-light-outline px-gutter-lg py-gutter-md">
+                  <span className="font-title text-title-md text-light-on-surface">
+                    Corridor Readiness Monitor
+                  </span>
+                  <span className="rounded border border-light-outline bg-light-surface px-2 py-0.5 font-mono text-mono-sm text-light-on-surface-muted">
+                    OSRM · Ready
+                  </span>
+                </div>
+                <div className="relative h-64 w-full overflow-hidden bg-light-surface">
+                  <svg
+                    viewBox="0 0 520 224"
+                    className="h-full w-full"
+                    role="img"
+                    aria-label="OpenStreetMap OSRM corridor standing by"
+                  >
+                    <rect width="520" height="224" fill="#F7F9FC" />
+                    <g stroke="#E8EEF5" strokeWidth="1">
+                      <line x1="0" y1="56" x2="520" y2="56" />
+                      <line x1="0" y1="112" x2="520" y2="112" />
+                      <line x1="0" y1="168" x2="520" y2="168" />
+                      <line x1="104" y1="0" x2="104" y2="224" />
+                      <line x1="208" y1="0" x2="208" y2="224" />
+                      <line x1="312" y1="0" x2="312" y2="224" />
+                      <line x1="416" y1="0" x2="416" y2="224" />
+                    </g>
+                    <path
+                      d="M 0 180 Q 150 130 280 120 T 520 65"
+                      fill="none"
+                      stroke="#E0E3E6"
+                      strokeWidth="7"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 140 0 L 210 125 L 250 224"
+                      fill="none"
+                      stroke="#E0E3E6"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 110 154 C 180 140, 225 125, 290 112 S 380 86, 425 74"
+                      fill="none"
+                      stroke="#0D9488"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      className="rl-route-dash"
+                    />
+                    <g transform="translate(290, 112)">
+                      <circle r="18" fill="#E6F7F5" className="rl-pulse-ring" />
+                      <circle r="8" fill="#0D9488" stroke="#FFFFFF" strokeWidth="2.5" />
+                    </g>
+                    <g transform="translate(155, 138)">
+                      <rect
+                        x="-13"
+                        y="-10"
+                        width="26"
+                        height="20"
+                        rx="5"
+                        fill="#142B4A"
+                        stroke="#FFFFFF"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M -4 0 H 4 M 0 -4 V 4"
+                        stroke="#FFFFFF"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  </svg>
+                  <div className="card-elevated-shadow absolute left-3 top-3 rounded-rl-btn border border-light-outline bg-light-surface-card px-2.5 py-1">
+                    <span className="font-mono text-mono-sm text-light-on-surface">
+                      Haora · SH6 Corridor
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="active-dispatch-grid"
+              variants={staggerContainer(0.06, 0.04)}
+              initial="hidden"
+              animate="visible"
+              exit={{ opacity: 0, y: -10, transition: { duration: 0.22 } }}
+              className="flex flex-col gap-gutter-lg"
+            >
+              {/* Hospital Reassignment Alert Banner */}
+              <AnimatePresence initial={false}>
+                {reassignmentBanner && (
+                  <motion.div
+                    key="reassignment-banner"
+                    variants={slideDownBanner}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                    className="flex items-center gap-gutter-md rounded-rl-lg border border-status-moderate bg-status-moderate-surface p-gutter-md text-on-status-moderate-surface"
+                  >
+                    <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <div>
+                      <div className="font-title text-title-md">
+                        Hospital Re-Routed ({reassignmentBanner.reason})
+                      </div>
+                      <p className="font-body text-body-md">
+                        <span className="line-through opacity-75">
+                          {reassignmentBanner.oldHospitalName}
+                        </span>{' '}
+                        → <strong>{reassignmentBanner.newHospitalName}</strong>
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Main 2-Column Operational Grid */}
+              <div className="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
+                {/* Left Column: Emergency Dispatch Alert, Biomechanics & ISO 17840 Sheet */}
+                <div className="flex flex-col gap-gutter-lg lg:col-span-6">
+                  <motion.section
+                    variants={fadeUpItem}
+                    aria-labelledby="dispatch-heading"
+                    className={`card-elevated-shadow flex flex-col gap-gutter-md rounded-rl-lg border bg-light-surface-card p-gutter-lg transition-shadow ${
+                      flashAlert
+                        ? 'border-status-critical shadow-[0_0_0_4px_rgba(220,38,38,0.18)]'
+                        : 'border-emergency-red'
+                    }`}
+                  >
+                    <header className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                      <div className="flex items-center gap-gutter-sm">
+                        <AlertOctagon
+                          className={`h-5 w-5 text-status-critical ${
+                            flashAlert ? 'animate-pulse' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <h2
+                          id="dispatch-heading"
+                          className="font-title text-title-lg text-on-emergency-red-surface"
+                        >
+                          {activeIncident.status === 'PICKED_UP'
+                            ? 'EN ROUTE TO TRAUMA HOSPITAL'
+                            : 'EMERGENCY DISPATCH ALERT'}
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {activeIncident.reportedBy === 'BYSTANDER' && (
+                          <span className="rounded-full bg-status-moderate-surface px-2.5 py-0.5 font-label text-label-sm text-on-status-moderate-surface">
+                            BYSTANDER
+                          </span>
+                        )}
+                        <span className="rounded-full bg-status-critical px-3 py-1 font-label text-label-sm text-light-on-primary">
+                          {activeIncident.severity}
+                        </span>
+                      </div>
+                    </header>
+
+                    {/* Victim Summary */}
+                    <div className="flex items-center justify-between gap-gutter-md rounded-rl-md border border-light-outline bg-light-surface p-gutter-md">
+                      <div className="min-w-0">
+                        <span className="block font-label text-label-sm text-light-on-surface-muted">
+                          VICTIM
+                        </span>
+                        <p className="mt-0.5 truncate font-title text-title-lg text-light-on-surface">
+                          {activeIncident.victimName}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1.5 font-mono text-mono-md tabular-nums text-on-operational-teal-surface">
+                          <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                          {activeIncident.emergencyContact}
+                        </p>
+                        {activeIncident.bystanderNote && (
+                          <p className="mt-1 font-body text-xs italic text-on-status-moderate-surface">
+                            &ldquo;{activeIncident.bystanderNote}&rdquo;
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 rounded-rl-md border border-emergency-red bg-emergency-red-surface px-gutter-lg py-gutter-sm text-center">
+                        <span className="block font-label text-label-sm text-on-emergency-red-surface">
+                          BLOOD
+                        </span>
+                        <span className="font-headline text-headline-md tabular-nums text-on-emergency-red-surface">
+                          {activeIncident.bloodGroup}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Destination Hospital & ETA */}
+                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline py-2">
+                      <div className="flex items-center gap-gutter-sm">
+                        <Building2 className="h-5 w-5 text-status-info" aria-hidden="true" />
+                        <span className="font-title text-title-md text-light-on-surface">
+                          {activeIncident.targetHospital?.name || 'Target Hospital'}
+                        </span>
+                      </div>
+                      <span className="rounded-rl-btn bg-status-moderate-surface px-2.5 py-1 font-mono text-mono-md tabular-nums text-on-status-moderate-surface">
+                        ETA: {formatEta(etaSeconds)}
+                      </span>
+                    </div>
+
+                    {activeIncident.routingReason && (
+                      <div className="rounded-rl-btn bg-light-primary-container px-3 py-2 font-body text-body-md text-light-on-primary-container">
+                        {activeIncident.routingReason}
+                      </div>
+                    )}
+
+                    {/* Vehicle Protection & Biomechanics */}
+                    <VehicleTelemetryStrip telemetry={activeIncident.telemetry} />
+
+                    {/* Road GPS Live Button */}
+                    <div className="flex flex-col items-center gap-1.5">
+                      <motion.button
+                        type="button"
+                        onClick={handleAcceptAndStart}
+                        whileHover={{ y: -2, scale: 1.01 }}
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING_TACTILE}
+                        className={`inline-flex w-full items-center justify-center gap-gutter-sm rounded-rl-btn px-gutter-lg py-3 font-label text-label-lg text-light-on-primary transition-colors ${
+                          simulating ? 'bg-operational-teal' : 'bg-light-primary'
+                        }`}
+                      >
+                        {simulating ? (
+                          <>
+                            <Navigation className="h-[18px] w-[18px] animate-bounce" aria-hidden="true" />
+                            <span>
+                              Road GPS Live (
+                              {simPhase === 'TO_HOSPITAL' ? 'To Hospital' : 'To Crash Site'})
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-[18px] w-[18px] fill-current" aria-hidden="true" />
+                            <span>Accept &amp; Start Route</span>
+                          </>
+                        )}
+                      </motion.button>
+                      <span className="inline-flex items-center gap-1 font-mono text-mono-sm text-on-operational-teal-surface">
+                        <RouteIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        {usingFallbackRoute
+                          ? 'Straight-line fallback active (OSRM offline)'
+                          : 'OSRM road-snapped navigation active'}
+                      </span>
+                    </div>
+                  </motion.section>
+
+                  <motion.div variants={fadeUpItem}>
+                    <Iso17840RescueSheet telemetry={activeIncident.telemetry} />
+                  </motion.div>
+                </div>
+
+                {/* Right Column: ACS 2021 Field Triage Engine, Handover Actions & Live Map */}
+                <div className="flex flex-col gap-gutter-lg lg:col-span-6">
+                  <motion.div variants={fadeUpItem}>
+                    <TriagePanel
+                      triageNotes={activeIncident.triageNotes || []}
+                      severity={activeIncident.severity}
+                      onToggleTag={handleToggleTriageTag}
+                      onToggleRedCriterion={handleToggleRedCriterion}
+                      onChangeSeverity={handleSeverityChange}
+                    />
+                  </motion.div>
+
+                  {/* Handover Actions */}
+                  <motion.div
+                    variants={fadeUpItem}
+                    className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2"
+                  >
+                    <motion.button
+                      type="button"
+                      onClick={handlePickedUp}
+                      disabled={statusBusy || activeIncident.status === 'PICKED_UP'}
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRING_TACTILE}
+                      className="inline-flex items-center justify-center gap-gutter-sm rounded-rl-btn border border-status-moderate bg-status-moderate-surface px-gutter-md py-3 font-label text-label-lg text-on-status-moderate-surface transition-opacity hover:opacity-90 disabled:opacity-70"
+                    >
+                      <UserCheck className="h-[18px] w-[18px]" aria-hidden="true" />
+                      <span>
+                        {activeIncident.status === 'PICKED_UP'
+                          ? 'Picked Up ✓'
+                          : 'Patient Picked Up'}
+                      </span>
+                    </motion.button>
+
+                    <motion.button
+                      type="button"
+                      onClick={handleDelivered}
+                      disabled={statusBusy}
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRING_TACTILE}
+                      className="inline-flex items-center justify-center gap-gutter-sm rounded-rl-btn border border-operational-teal bg-operational-teal-surface px-gutter-md py-3 font-label text-label-lg text-on-operational-teal-surface transition-opacity hover:opacity-90 disabled:opacity-60"
+                    >
+                      <CheckCircle2 className="h-[18px] w-[18px]" aria-hidden="true" />
+                      <span>Delivered to Hospital</span>
+                    </motion.button>
+                  </motion.div>
+
+                  {/* Live OpenStreetMap / OSRM Route Map */}
+                  {activeIncident.location?.coordinates && (
+                    <motion.section
+                      variants={fadeUpItem}
+                      aria-label="Live OSRM Navigation Map"
+                      className="card-elevated-shadow overflow-hidden rounded-rl-lg border border-light-outline bg-light-surface-card"
+                    >
+                      <div className="relative h-64 w-full overflow-hidden">
+                        <LiveMap
+                          hospitals={
+                            activeIncident.targetHospital ? [activeIncident.targetHospital] : []
+                          }
+                          ambulances={liveAmbulanceMarker}
+                          incidents={[activeIncident]}
+                          routeSegments={routeSegments}
+                          center={ambLatLng}
+                          followCenter={ambLatLng}
+                          zoom={13}
+                          zoomControl={false}
+                        />
+                        <div className="card-elevated-shadow pointer-events-none absolute left-3 top-3 z-[400] rounded-rl-btn border border-light-outline bg-light-surface-card/95 px-2.5 py-1 backdrop-blur">
+                          <span className="font-mono text-mono-sm text-light-on-surface">
+                            OSRM · Live Corridor
+                          </span>
+                        </div>
+                      </div>
+                    </motion.section>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+
+      {/* Footer (Shell Parity) */}
+      <footer className="mt-auto border-t border-light-outline bg-light-surface-card">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-gutter-md px-page-margin py-gutter-lg">
+          <p className="font-body text-body-md text-light-on-surface-muted">
+            Rescue Life · IIT Madras Road Safety Hackathon 2027 (CoERS Theme 03)
+          </p>
+          <p className="font-mono text-mono-sm text-light-on-surface-muted">
+            React 18 · Socket.io · OSRM · ABDM FHIR R4
+          </p>
         </div>
-      )}
+      </footer>
     </div>
   );
 }

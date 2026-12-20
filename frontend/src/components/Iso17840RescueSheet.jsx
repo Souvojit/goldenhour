@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronUp, Flame, ShieldAlert, Zap } from 'lucide-react';
+import { EASE_CLINICAL } from './command-hub/motion';
 
 export default function Iso17840RescueSheet({ telemetry }) {
   const [open, setOpen] = useState(true);
@@ -11,54 +13,78 @@ export default function Iso17840RescueSheet({ telemetry }) {
   const isEv = telemetry.propulsionType === 'EV';
 
   return (
-    <div className="rounded-2xl border border-amber-500/50 bg-amber-950/30 p-3.5 text-xs">
+    <div className="card-elevated-shadow rounded-rl-lg border border-status-moderate bg-status-moderate-surface/70 p-gutter-md">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between text-left"
       >
-        <span className="flex items-center gap-2 font-extrabold uppercase tracking-wider text-amber-300">
-          {isEv ? <Zap className="h-4 w-4 text-amber-400" /> : <Flame className="h-4 w-4 text-amber-400" />}
+        <span className="flex items-center gap-2 font-title text-title-md text-on-status-moderate-surface">
+          {isEv ? (
+            <Zap className="h-4 w-4 shrink-0 text-status-high" aria-hidden="true" />
+          ) : (
+            <Flame className="h-4 w-4 shrink-0 text-status-high" aria-hidden="true" />
+          )}
           ISO 17840 Vehicle Rescue Sheet ({telemetry.propulsionType})
         </span>
         {open ? (
-          <ChevronUp className="h-4 w-4 text-amber-300" />
+          <ChevronUp className="h-4 w-4 text-on-status-moderate-surface" aria-hidden="true" />
         ) : (
-          <ChevronDown className="h-4 w-4 text-amber-300" />
+          <ChevronDown className="h-4 w-4 text-on-status-moderate-surface" aria-hidden="true" />
         )}
       </button>
 
-      {open && (
-        <div className="mt-2.5 space-y-2 border-t border-amber-500/25 pt-2.5 text-[11px] text-amber-100/90">
-          {telemetry.evThermalAlert && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-500/20 px-2.5 py-1.5 font-bold text-rose-200">
-              <Flame className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-              THERMAL RUNAWAY RISK: Monitor for battery off-gassing &amp; maintain 15m safe perimeter.
-            </div>
-          )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="iso-body"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25, ease: EASE_CLINICAL }}
+            className="overflow-hidden"
+          >
+            <div className="mt-3 space-y-2.5 border-t border-status-moderate/30 pt-3">
+              {telemetry.evThermalAlert && (
+                <div className="flex items-center gap-2 rounded-rl-btn border border-emergency-red bg-emergency-red-surface px-3 py-2 font-label text-label-sm text-on-emergency-red-surface">
+                  <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    THERMAL RUNAWAY RISK: Monitor for battery off-gassing &amp; maintain 15m safe
+                    perimeter.
+                  </span>
+                </div>
+              )}
 
-          <div className="rounded-lg bg-slate-950/75 p-2.5">
-            <div className="font-bold text-amber-300">
-              {isEv ? 'HV Battery Cut-Off Loop (400V–800V DC)' : 'CNG High-Pressure Cylinder Isolation'}
-            </div>
-            <p className="mt-0.5 text-slate-300">
-              {isEv
-                ? 'Pull yellow/orange first-responder cut-off loop under front hood or C-pillar before extrication. Never pierce orange HV conduits.'
-                : 'Close manual quarter-turn cylinder valve in rear compartment; vent cabin before hydraulic cutting.'}
-            </p>
-          </div>
+              <div className="rounded-rl-btn border border-light-outline bg-light-surface-card p-3">
+                <div className="font-title text-title-md text-light-on-surface">
+                  {isEv
+                    ? 'HV Battery Cut-Off Loop (400V–800V DC)'
+                    : 'CNG High-Pressure Cylinder Isolation'}
+                </div>
+                <p className="mt-1 font-body text-body-md text-light-on-surface-muted">
+                  {isEv
+                    ? 'Pull yellow/orange first-responder cut-off loop under front hood or C-pillar before extrication. Never pierce orange HV conduits.'
+                    : 'Close manual quarter-turn cylinder valve in rear compartment; vent cabin before hydraulic cutting.'}
+                </p>
+              </div>
 
-          <div className="flex items-start gap-2 rounded-lg bg-slate-950/75 p-2.5">
-            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
-            <div>
-              <span className="font-bold text-white">Undeployed Airbag &amp; Pretensioner Zones:</span>{' '}
-              <span className="text-slate-300">
-                Keep tools clear of A/B/C pillar gas inflators, steering hub, and seat-belt pretensioner canisters.
-              </span>
+              <div className="flex items-start gap-2 rounded-rl-btn border border-light-outline bg-light-surface-card p-3">
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-status-critical"
+                  aria-hidden="true"
+                />
+                <div className="font-body text-body-md text-light-on-surface-muted">
+                  <span className="font-title text-title-md text-light-on-surface">
+                    Undeployed Airbag &amp; Pretensioner Zones:
+                  </span>{' '}
+                  Keep tools clear of A/B/C pillar gas inflators, steering hub, and seat-belt
+                  pretensioner canisters.
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
