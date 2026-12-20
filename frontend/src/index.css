@@ -2,9 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Ensure Leaflet map tiles & controls blend nicely in dark command views */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Ensure Leaflet map tiles & controls blend nicely in the Light Command theme */
 .leaflet-container {
-  background: #0f172a;
+  background: #f7f9fc;
   font-family: inherit;
 }
 
@@ -26,4 +30,68 @@
 
 .gh-radar-ring {
   animation: gh-radar 1.4s ease-out infinite;
+}
+
+/* Rescue Life Command Hub (Stitch Light Command Design System) */
+.card-elevated-shadow {
+  box-shadow: 0 1px 2px rgba(20, 43, 74, 0.04), 0 8px 24px rgba(20, 43, 74, 0.04);
+}
+
+.card-elevated-shadow-hover {
+  box-shadow: 0 4px 10px rgba(20, 43, 74, 0.06), 0 16px 36px rgba(20, 43, 74, 0.08);
+}
+
+@keyframes rl-pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes rl-route-flow {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.rl-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rl-pulse-ring 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.rl-route-dash {
+  stroke-dasharray: 8 8;
+  animation: rl-route-flow 1.6s linear infinite;
+}
+
+@keyframes rl-sos-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(220, 38, 38, 0);
+  }
+}
+
+.rl-sos-pulse {
+  animation: rl-sos-pulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-pulse-ring,
+  .rl-route-dash,
+  .rl-sos-pulse,
+  .gh-radar-ring {
+    animation: none !important;
+  }
 }

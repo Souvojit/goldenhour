@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, FileJson, X } from 'lucide-react';
+import { EASE_CLINICAL, SPRING_TACTILE } from './command-hub/motion';
 
 export function buildFhirR4Bundle(incident) {
   if (!incident) return null;
@@ -165,9 +167,7 @@ export function buildFhirR4Bundle(incident) {
 export default function FhirBundleModal({ incident, onClose }) {
   const [copied, setCopied] = useState(false);
 
-  if (!incident) return null;
-
-  const bundleJson = JSON.stringify(buildFhirR4Bundle(incident), null, 2);
+  const bundleJson = incident ? JSON.stringify(buildFhirR4Bundle(incident), null, 2) : '';
 
   const handleCopy = async () => {
     try {
@@ -180,44 +180,70 @@ export default function FhirBundleModal({ incident, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <FileJson className="h-5 w-5 text-sky-400" />
-            <div>
-              <div className="text-sm font-extrabold text-white">
-                ABDM HL7 FHIR R4 Handover Bundle
+    <AnimatePresence>
+      {incident && (
+        <motion.div
+          key="fhir-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22, ease: EASE_CLINICAL }}
+          onClick={onClose}
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-light-primary/60 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            key="fhir-dialog"
+            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            transition={{ duration: 0.28, ease: EASE_CLINICAL }}
+            onClick={(e) => e.stopPropagation()}
+            className="card-elevated-shadow flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-rl-lg border border-light-outline bg-light-surface-card"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline px-gutter-lg py-gutter-md">
+              <div className="flex items-center gap-gutter-sm">
+                <div className="flex h-9 w-9 items-center justify-center rounded-rl-btn bg-light-primary-container text-status-info">
+                  <FileJson className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <div className="font-title text-title-md text-light-on-surface">
+                    ABDM HL7 FHIR R4 Handover Bundle
+                  </div>
+                  <div className="font-mono text-mono-sm text-light-on-surface-muted">
+                    Rescue Life EMS · ndhm.in#6.5.0 · Patient + Encounter + Observations
+                  </div>
+                </div>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Issuer: Rescue Life EMS • Profile: ndhm.in#6.5.0 • Patient + Encounter + LOINC/SNOMED Observations
+              <div className="flex items-center gap-2">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  transition={SPRING_TACTILE}
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1.5 rounded-rl-btn border border-operational-teal bg-operational-teal-surface px-3 py-1.5 font-label text-label-sm text-on-operational-teal-surface transition-opacity hover:opacity-90"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied ✓' : 'Copy JSON'}
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  transition={SPRING_TACTILE}
+                  onClick={onClose}
+                  className="rounded-rl-btn border border-light-outline-strong bg-light-surface p-1.5 text-light-on-surface transition-colors hover:bg-light-surface-muted"
+                  aria-label="Close FHIR modal"
+                >
+                  <X className="h-4 w-4" />
+                </motion.button>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 hover:bg-sky-500/25"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied ✓' : 'Copy JSON'}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-700 bg-slate-800 p-1.5 text-slate-300 hover:text-white"
-              aria-label="Close FHIR modal"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
 
-        <pre className="flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[11px] leading-relaxed text-emerald-300">
-          {bundleJson}
-        </pre>
-      </div>
-    </div>
+            <pre className="flex-1 overflow-auto bg-[#0f172a] p-gutter-md font-mono text-mono-sm leading-relaxed text-emerald-300">
+              {bundleJson}
+            </pre>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
